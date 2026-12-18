@@ -241,6 +241,12 @@ Nhập server từ `~/.ssh/config` một lần, kèm key và `ProxyJump`; Davish
 
 ![Nhập server từ Ansible inventory](assets/screenshots/import-ansible.jpg)
 
+## Container và Docker sandbox
+
+Một server cũng có thể là container. Trong hộp thoại server chọn **Container Docker**, rồi môi trường (**Container** cho `docker exec`, **Docker sandbox** cho `docker sandbox exec`, **Sandbox sbx** cho `sbx exec`) và tên hoặc ID của container; bấm vào ô là hiện các container đang chạy. Để trống người dùng thì dùng người dùng của chính container, hoặc gõ tên hay `uid[:gid]` như `docker exec --user`. Container chạy trên máy này, hoặc nơi docker context hay `DOCKER_HOST` của bạn trỏ tới.
+
+Không cần máy chủ SSH, cổng hay khóa: Davish chạy mọi lệnh, terminal và thao tác file bằng lệnh exec của môi trường đó, qua `/bin/sh` của container, bằng shell đăng nhập của người dùng trong `/etc/passwd` và bắt đầu ở thư mục nhà, như một lần đăng nhập SSH. File đi qua `sftp-server` của container nếu có, không thì qua `cat`, `stat`, `mv`…, nên image tối giản cũng dùng được; Davish không cài gì vào trong. Ports & tunnels và Browser tới các cổng của container bằng `socat`, `nc` hoặc bash, cái nào có. Lệnh còn chạy khi cửa sổ của nó đóng sẽ được dừng trong container, điều `docker exec` không tự làm. Container dừng thì kết nối tự nối lại khi nó chạy lại. Nhật ký lệnh xuất lệnh của container thành dòng `docker exec -it … sh -c`.
+
 ## Spotlight & Launchpad
 
 `⌘K` (hoặc kính lúp trên menu bar) để mở app, dịch vụ, container, thư mục, một `/đường/dẫn`, hoặc `> một lệnh` gõ sẵn vào Terminal. Launchpad (`⌘⇧A`) mở đầu bằng 5 app bạn mở gần nhất, rồi tới mọi app chia theo nhóm (tệp & terminal, giám sát, web & container, bảo mật & truy cập, phát triển, hệ thống), mỗi nhóm một tab, ô tìm kiếm tìm trên mọi nhóm; `+` ghim app vào Dock, `−` bỏ ra, và một nút đưa Dock về như lúc mới cài.

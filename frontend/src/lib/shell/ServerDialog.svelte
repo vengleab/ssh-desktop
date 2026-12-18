@@ -1,6 +1,12 @@
 <script lang="ts">
   import { toUserError } from '../api/errors'
-  import type { AuthMethod, ServerDraft } from '../api/servers'
+  import {
+    type AuthMethod,
+    type ContainerKind,
+    listContainers,
+    serverAddress,
+    type ServerDraft,
+  } from '../api/servers'
   import { t } from '../i18n'
   import { servers } from '../stores/servers.svelte'
   import { ui } from '../stores/ui.svelte'
@@ -43,6 +49,11 @@
   let error = $state('')
   let busy = $state(false)
   let confirmingDelete = $state(false)
+  // What the server is: an SSH server, or a container reached with its
+  // runtime's exec command (internal/container).
+  let isContainer = $state(false)
+  // Why the runtime could not list its containers, shown under the field.
+  let listError = $state('')
 
   function blank(): ServerDraft {
     return {
@@ -59,6 +70,8 @@
       jumpID: '',
       proxyCommand: '',
       controlPath: '',
+      container: '',
+      containerKind: 'docker',
       password: '',
       passphrase: '',
     }
@@ -68,7 +81,7 @@
   $effect(() => {
     if (!ui.serverDialog) return
     const s = editing
-    draft = s
+    const next: ServerDraft = s
       ? {
           ...blank(),
           ...s,
@@ -79,6 +92,8 @@
           jumpID: s.jumpID ?? '',
           proxyCommand: s.proxyCommand ?? '',
           controlPath: s.controlPath ?? '',
+          container: s.container ?? '',
+          containerKind: s.containerKind ?? 'docker',
           password: '',
           passphrase: '',
         }
@@ -88,8 +103,13 @@
             servers.list.map((x) => x.name),
           )
         : blank()
+    draft = next
     error = ''
+    listError = ''
     confirmingDelete = false
+    // From next, not draft: reading draft here would make the effect
+    // depend on what it just wrote.
+    isContainer = next.container !== ''
   })
 
   // Only servers that do not already jump through this one, so no loop.
@@ -111,6 +131,29 @@
   // panel in a screen corner; a click opens it under the wheel.
   const openColorPicker = () => colorInput?.click()
 
+  const kinds: { value: ContainerKind; label: string }[] = [
+    { value: 'docker', label: t.serverDialog.runtimeDocker },
+    { value: 'sandbox', label: t.serverDialog.runtimeSandbox },
+    { value: 'sbx', label: t.serverDialog.runtimeSbx },
+  ]
+
+  // The running containers of the chosen runtime, offered as the field is
+  // clicked; a runtime that is missing or down says why under it instead.
+  async function runningContainers() {
+    const kind = draft.containerKind
+    try {
+      const list = await listContainers(kind)
+      if (kind === draft.containerKind) listError = list.length ? '' : t.serverDialog.containerNone
+      return list.map((c) => ({
+        value: c.name,
+        label: [c.image, c.status].filter(Boolean).join(' · ') || undefined,
+      }))
+    } catch (err) {
+      if (kind === draft.containerKind) listError = toUserError(err).message
+      return []
+    }
+  }
+
   const auths: { value: AuthMethod; label: string }[] = [
     { value: 'agent', label: t.serverDialog.authAgent },
     { value: 'key', label: t.serverDialog.authKey },
@@ -125,9 +168,14 @@
       // A command typed or changed here is the user's to run (ADR 0031); one
       // left as it was keeps what it had, and an import never counts.
       const was = (editing ?? source)?.proxyCommand ?? ''
-      const now = draft.proxyCommand.trim()
+      const now = isContainer ? '' : draft.proxyCommand.trim()
       const proxyTyped = now !== '' && now !== was.trim()
-      const saved = await servers.save({ ...$state.snapshot(draft), proxyTyped })
+      const d = $state.snapshot(draft)
+      // The backend fills in the rest of a container (host, auth) itself.
+      const sent = isContainer
+        ? { ...d, container: d.container.trim(), host: d.container.trim(), proxyCommand: '' }
+        : { ...d, container: '' }
+      const saved = await servers.save({ ...sent, proxyTyped })
       ui.closeServerDialog()
       // Reconnect so edited credentials take effect at once.
       if (editing) await servers.reconnect(saved.id)
@@ -159,11 +207,31 @@
     ? t.serverDialog.editTitle
     : source
       ? t.serverDialog.duplicateTitle
-      : t.serverDialog.addTitle}
+      : isContainer
+        ? t.serverDialog.addContainerTitle
+        : t.serverDialog.addTitle}
   onclose={() => ui.closeServerDialog()}
   width={440}
 >
   <form id="server-form" class="form" onsubmit={submit}>
+    <div class="field">
+      <span>{t.serverDialog.kind}</span>
+      <div class="segmented" role="radiogroup" aria-label={t.serverDialog.kind}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={!isContainer}
+          onclick={() => (isContainer = false)}>{t.serverDialog.kindSsh}</button
+        >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={isContainer}
+          onclick={() => (isContainer = true)}>{t.serverDialog.kindContainer}</button
+        >
+      </div>
+    </div>
+
     <label class="field">
       <span>{t.serverDialog.name}</span>
       <input
@@ -175,114 +243,161 @@
       />
     </label>
 
-    <div class="row">
-      <label class="field grow">
-        <span>{t.serverDialog.host}</span>
+    {#if isContainer}
+      <div class="field">
+        <span>{t.serverDialog.runtime}</span>
+        <div class="segmented" role="radiogroup" aria-label={t.serverDialog.runtime}>
+          {#each kinds as k (k.value)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={draft.containerKind === k.value}
+              onclick={() => ((draft.containerKind = k.value), (listError = ''))}>{k.label}</button
+            >
+          {/each}
+        </div>
+      </div>
+
+      <label class="field">
+        <span>{t.serverDialog.container}</span>
+        <SuggestInput
+          class="input mono"
+          required
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder={t.serverDialog.containerPlaceholder}
+          bind:value={draft.container}
+          load={runningContainers}
+          key={draft.containerKind}
+          loadingText={t.serverDialog.containerLoading}
+        />
+        {#if listError}<small class="warn">{listError}</small>{/if}
+        <small>{t.serverDialog.containerHint}</small>
+      </label>
+
+      <label class="field">
+        <span>{t.serverDialog.containerUser}</span>
+        <input
+          class="input mono"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder={t.serverDialog.containerUserPlaceholder}
+          bind:value={draft.user}
+        />
+        <small>{t.serverDialog.containerUserHint}</small>
+      </label>
+    {:else}
+      <div class="row">
+        <label class="field grow">
+          <span>{t.serverDialog.host}</span>
+          <input
+            class="input"
+            required
+            placeholder={t.serverDialog.hostPlaceholder}
+            autocapitalize="off"
+            spellcheck="false"
+            bind:value={draft.host}
+          />
+        </label>
+        <label class="field port">
+          <span>{t.serverDialog.port}</span>
+          <input class="input" type="number" min="1" max="65535" required bind:value={draft.port} />
+        </label>
+      </div>
+
+      <label class="field">
+        <span>{t.serverDialog.user}</span>
         <input
           class="input"
           required
-          placeholder={t.serverDialog.hostPlaceholder}
           autocapitalize="off"
           spellcheck="false"
-          bind:value={draft.host}
+          bind:value={draft.user}
         />
       </label>
-      <label class="field port">
-        <span>{t.serverDialog.port}</span>
-        <input class="input" type="number" min="1" max="65535" required bind:value={draft.port} />
-      </label>
-    </div>
 
-    <label class="field">
-      <span>{t.serverDialog.user}</span>
-      <input
-        class="input"
-        required
-        autocapitalize="off"
-        spellcheck="false"
-        bind:value={draft.user}
-      />
-    </label>
-
-    <div class="field">
-      <span>{t.serverDialog.auth}</span>
-      <div class="segmented" role="radiogroup" aria-label={t.serverDialog.auth}>
-        {#each auths as a (a.value)}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={draft.auth === a.value}
-            onclick={() => (draft.auth = a.value)}>{a.label}</button
-          >
-        {/each}
-      </div>
-    </div>
-
-    {#if draft.auth === 'agent'}
-      <p class="hint">{t.serverDialog.authAgentHint}</p>
-    {:else if draft.auth === 'key'}
-      <label class="field">
-        <span>{t.serverDialog.keyPath}</span>
-        <input class="input mono" required spellcheck="false" bind:value={draft.keyPath} />
-        <small>{t.serverDialog.keyPathHint}</small>
-      </label>
-      <label class="field">
-        <span>{t.serverDialog.passphrase}</span>
-        <input class="input" type="password" autocomplete="off" bind:value={draft.passphrase} />
-        <small
-          >{editing?.hasPassphrase ? t.serverDialog.secretSaved : t.serverDialog.secretHint}</small
-        >
-      </label>
-    {:else if draft.auth === 'password'}
-      <label class="field">
-        <span>{t.serverDialog.password}</span>
-        <input
-          class="input"
-          type="password"
-          autocomplete="off"
-          required={!editing?.hasPassword}
-          bind:value={draft.password}
-        />
-        <small
-          >{editing?.hasPassword ? t.serverDialog.secretSaved : t.serverDialog.secretHint}</small
-        >
-      </label>
-    {/if}
-
-    {#if jumpTargets.length > 0}
-      <label class="field">
-        <span>{t.serverDialog.jump}</span>
-        <select class="input" bind:value={draft.jumpID}>
-          <option value="">{t.serverDialog.jumpNone}</option>
-          {#each jumpTargets as s (s.id)}
-            <option value={s.id}>{s.name} ({s.user}@{s.host})</option>
+      <div class="field">
+        <span>{t.serverDialog.auth}</span>
+        <div class="segmented" role="radiogroup" aria-label={t.serverDialog.auth}>
+          {#each auths as a (a.value)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={draft.auth === a.value}
+              onclick={() => (draft.auth = a.value)}>{a.label}</button
+            >
           {/each}
-        </select>
-        <small>{t.serverDialog.jumpHint}</small>
-      </label>
-    {/if}
+        </div>
+      </div>
 
-    {#if !draft.jumpID}
-      <details class="field" open={draft.proxyCommand !== ''}>
-        <summary>{t.serverDialog.proxy}</summary>
-        <input
-          class="input mono"
-          spellcheck="false"
-          placeholder="websocat -b - ws://relay.example.com/tunnel"
-          bind:value={draft.proxyCommand}
-        />
-        <small>{t.serverDialog.proxyHint}</small>
-      </details>
-      <details class="field" open={draft.controlPath !== ''}>
-        <summary>{t.serverDialog.control}</summary>
-        <input
-          class="input mono"
-          spellcheck="false"
-          placeholder="~/.ssh/davish-mux"
-          bind:value={draft.controlPath}
-        />
-        <small>{t.serverDialog.controlHint}</small>
-      </details>
+      {#if draft.auth === 'agent'}
+        <p class="hint">{t.serverDialog.authAgentHint}</p>
+      {:else if draft.auth === 'key'}
+        <label class="field">
+          <span>{t.serverDialog.keyPath}</span>
+          <input class="input mono" required spellcheck="false" bind:value={draft.keyPath} />
+          <small>{t.serverDialog.keyPathHint}</small>
+        </label>
+        <label class="field">
+          <span>{t.serverDialog.passphrase}</span>
+          <input class="input" type="password" autocomplete="off" bind:value={draft.passphrase} />
+          <small
+            >{editing?.hasPassphrase
+              ? t.serverDialog.secretSaved
+              : t.serverDialog.secretHint}</small
+          >
+        </label>
+      {:else if draft.auth === 'password'}
+        <label class="field">
+          <span>{t.serverDialog.password}</span>
+          <input
+            class="input"
+            type="password"
+            autocomplete="off"
+            required={!editing?.hasPassword}
+            bind:value={draft.password}
+          />
+          <small
+            >{editing?.hasPassword ? t.serverDialog.secretSaved : t.serverDialog.secretHint}</small
+          >
+        </label>
+      {/if}
+
+      {#if jumpTargets.length > 0}
+        <label class="field">
+          <span>{t.serverDialog.jump}</span>
+          <select class="input" bind:value={draft.jumpID}>
+            <option value="">{t.serverDialog.jumpNone}</option>
+            {#each jumpTargets as s (s.id)}
+              <option value={s.id}>{s.name} ({serverAddress(s)})</option>
+            {/each}
+          </select>
+          <small>{t.serverDialog.jumpHint}</small>
+        </label>
+      {/if}
+
+      {#if !draft.jumpID}
+        <details class="field" open={draft.proxyCommand !== ''}>
+          <summary>{t.serverDialog.proxy}</summary>
+          <input
+            class="input mono"
+            spellcheck="false"
+            placeholder="websocat -b - ws://relay.example.com/tunnel"
+            bind:value={draft.proxyCommand}
+          />
+          <small>{t.serverDialog.proxyHint}</small>
+        </details>
+        <details class="field" open={draft.controlPath !== ''}>
+          <summary>{t.serverDialog.control}</summary>
+          <input
+            class="input mono"
+            spellcheck="false"
+            placeholder="~/.ssh/davish-mux"
+            bind:value={draft.controlPath}
+          />
+          <small>{t.serverDialog.controlHint}</small>
+        </details>
+      {/if}
     {/if}
 
     <div class="field">
@@ -597,6 +712,10 @@
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--fg-muted);
+  }
+
+  small.warn {
+    color: var(--warn);
   }
 
   .hint {

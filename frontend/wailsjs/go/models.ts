@@ -203,6 +203,8 @@ export namespace app {
 	    proxyCommand?: string;
 	    proxyTrust?: string;
 	    controlPath?: string;
+	    container?: string;
+	    containerKind?: string;
 	    distro?: string;
 	    password: string;
 	    passphrase: string;
@@ -228,6 +230,8 @@ export namespace app {
 	        this.proxyCommand = source["proxyCommand"];
 	        this.proxyTrust = source["proxyTrust"];
 	        this.controlPath = source["controlPath"];
+	        this.container = source["container"];
+	        this.containerKind = source["containerKind"];
 	        this.distro = source["distro"];
 	        this.password = source["password"];
 	        this.passphrase = source["passphrase"];
@@ -249,6 +253,8 @@ export namespace app {
 	    proxyCommand?: string;
 	    proxyTrust?: string;
 	    controlPath?: string;
+	    container?: string;
+	    containerKind?: string;
 	    distro?: string;
 	    hasPassword: boolean;
 	    hasPassphrase: boolean;
@@ -274,6 +280,8 @@ export namespace app {
 	        this.proxyCommand = source["proxyCommand"];
 	        this.proxyTrust = source["proxyTrust"];
 	        this.controlPath = source["controlPath"];
+	        this.container = source["container"];
+	        this.containerKind = source["containerKind"];
 	        this.distro = source["distro"];
 	        this.hasPassword = source["hasPassword"];
 	        this.hasPassphrase = source["hasPassphrase"];
@@ -348,6 +356,27 @@ export namespace conn {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.command = source["command"];
 	        this.hash = source["hash"];
+	    }
+	}
+
+}
+
+export namespace container {
+	
+	export class Info {
+	    name: string;
+	    image?: string;
+	    status?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Info(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.image = source["image"];
+	        this.status = source["status"];
 	    }
 	}
 

@@ -243,6 +243,12 @@ Already use Ansible? The **Ansible inventory** tab reads an INI inventory (it fi
 
 ![Importing servers from an Ansible inventory](assets/screenshots/en/import-ansible.jpg)
 
+## Containers and Docker sandboxes
+
+A server can also be a container. In the server dialog choose **Docker container**, then the runtime (**Container** for `docker exec`, **Docker sandbox** for `docker sandbox exec`, **sbx sandbox** for `sbx exec`) and the container's name or ID; clicking the field lists the ones running. Leave the user empty for the container's own, or give a name or `uid[:gid]` as `docker exec --user` takes. The container runs on this computer, or wherever your docker context or `DOCKER_HOST` points.
+
+There is no SSH server, port or key: Davish runs every command, terminal and file operation with the runtime's exec command, through the container's `/bin/sh`, as the user's login shell from `/etc/passwd` and starting in their home folder, as an SSH login would. Files go through the container's own `sftp-server` when it has one, and otherwise through `cat`, `stat`, `mv` and friends, so a slim image works too; Davish installs nothing in it. Ports & tunnels and Browser reach the container's own ports with `socat`, `nc` or bash, whichever it has. A command still running when its window closes is ended inside the container, which `docker exec` does not do by itself. If the container stops, the connection reconnects once it is running again. The Command log exports a container's commands as `docker exec -it … sh -c` lines.
+
 ## Spotlight & Launchpad
 
 A real menu bar (File, View, Go, Window, Help and the focused app's own commands) with every shortcut listed under `⌘/`, and a `?` on each app explaining what it does and which commands it runs. `⌘K` (or the magnifier in the menu bar) to open an app, a service, a container, a folder, a `/path`, or `> a command` typed into a terminal. Launchpad (`⌘⇧A`) starts with the five apps you opened last, then every app in groups (files & terminal, monitoring, web & containers, security & access, development, system), with a tab per group and a search across all of them; `+` pins an app to the Dock, `−` takes it off, and one button puts the Dock back as it came.

@@ -18,6 +18,7 @@
     fleetStop,
   } from '../../lib/api/fleet'
   import { hasRuntime } from '../../lib/api/runtime'
+  import { serverAddress } from '../../lib/api/servers'
   import { decodeOutput, termResize, termWrite } from '../../lib/api/terminal'
   import { t } from '../../lib/i18n'
   import { servers } from '../../lib/stores/servers.svelte'
@@ -331,7 +332,7 @@
                 }}
               />
               <span class="name">{s.name}</span>
-              <span class="addr mono">{s.user}@{s.host}</span>
+              <span class="addr mono">{serverAddress(s)}</span>
               {#if !up}<span class="tag">{r.offline}</span>{/if}
             </label>
           </li>

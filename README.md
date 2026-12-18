@@ -69,6 +69,7 @@ Nothing to install on the server.
 - [Security](FEATURES.md#security): failed logins per hour and by address, users targeted, open sessions, ufw, fail2ban
 - [SSH keys](FEATURES.md#ssh-keys): authorized_keys, deploy keys, your own keys
 - [~/.ssh/config, Ansible and ProxyJump](FEATURES.md#sshconfig-ansible-and-proxyjump): import hosts from ssh config or an INI inventory, connect through a bastion
+- [Containers and Docker sandboxes](FEATURES.md#containers-and-docker-sandboxes): open a running container, a `docker sandbox` or an `sbx` sandbox as a server, over `docker exec`, no SSH needed
 
 **The desktop**
 

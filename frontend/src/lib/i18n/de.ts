@@ -1825,6 +1825,23 @@ const de = {
     proxy: 'Erweitert: über einen Befehl verbinden (ProxyCommand)',
     proxyHint:
       'Ein Shell-Befehl, dessen stdin und stdout die Verbindung tragen, wie ProxyCommand bei ssh – für Server hinter einem Relay wie websocat. Die Token %h, %p und %r stehen für Host, Port und Benutzer.',
+    addContainerTitle: 'Container hinzufügen',
+    kind: 'Verbinden mit',
+    kindSsh: 'SSH-Server',
+    kindContainer: 'Docker-Container',
+    runtime: 'Laufzeit',
+    runtimeDocker: 'Container',
+    runtimeSandbox: 'Docker-Sandbox',
+    runtimeSbx: 'sbx-Sandbox',
+    container: 'Container',
+    containerPlaceholder: 'Name oder ID, z. B. web-1',
+    containerLoading: 'Laufende Container werden abgefragt…',
+    containerNone: 'Keine laufenden Container gefunden.',
+    containerHint:
+      'Auf diesem Computer oder dort, wohin dein Docker-Kontext zeigt. Davish führt alles darin mit docker exec aus (docker sandbox exec, sbx exec): kein SSH-Server, nichts wird darin installiert.',
+    containerUser: 'Benutzer (optional)',
+    containerUserPlaceholder: 'der eigene Benutzer des Containers',
+    containerUserHint: 'Ein Benutzername oder uid[:gid], wie bei docker exec --user.',
     save: 'Speichern und verbinden',
     cancel: 'Abbrechen',
     delete: 'Server löschen',
@@ -3712,6 +3729,8 @@ const de = {
       'Die gespeicherte Passphrase öffnet diesen privaten Schlüssel nicht. Bearbeite den Server und gib sie erneut ein.',
     CONN_NOT_CONNECTED: 'Der Server ist nicht verbunden.',
     CONN_CONTROL_SOCKET: 'Der Control-Socket konnte nicht verwendet werden.',
+    CONN_CONTAINER:
+      'Der Container ist nicht erreichbar. Prüfe, ob Docker (oder sbx) installiert ist und läuft und der Container gestartet ist.',
     SFTP_UNAVAILABLE:
       'Der Server ist verbunden, hat aber kein SFTP gestartet, das Davish zum Lesen und Schreiben von Dateien braucht. Schalte SFTP in seinem SSH-Server ein (auf einem QNAP-NAS: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
     CONN_AGENT_SIGN_TIMEOUT:

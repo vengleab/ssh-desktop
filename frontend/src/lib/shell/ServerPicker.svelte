@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { serverAddress } from '../api/servers'
   import { t } from '../i18n'
   import { type ConnState, type Server, servers } from '../stores/servers.svelte'
   import { ui } from '../stores/ui.svelte'
@@ -124,7 +125,7 @@
           <span class="name">{s.name}</span>
           {#if s.tag}<TagChip tag={s.tag} color={s.color} />{/if}
         </span>
-        <span class="sub">{s.user}@{s.host}</span>
+        <span class="sub">{serverAddress(s)}</span>
       </span>
       {#if i < 9}<span class="sub key">{shortcut(String(i + 1))}</span>{/if}
       <!-- The server's own color, when no tag chip is there to carry it. -->

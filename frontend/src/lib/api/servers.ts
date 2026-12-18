@@ -1,8 +1,11 @@
 // Typed wrappers for the server and connection bindings (internal/app/servers.go).
 import * as App from '../../../wailsjs/go/app/App'
 import type { app } from '../../../wailsjs/go/models'
+import { hasRuntime } from './runtime'
 
 export type AuthMethod = 'agent' | 'key' | 'password'
+/** How a container server is reached: docker exec, docker sandbox exec or sbx exec. */
+export type ContainerKind = 'docker' | 'sandbox' | 'sbx'
 export type ConnState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'failed'
 
 /** The operating system of a server; 'unknown' until it has answered. */
@@ -26,6 +29,9 @@ export interface ServerInfo {
   /** ssh ProxyCommand: its stdin/stdout carry the connection, '' when none. */
   proxyCommand?: string
   controlPath?: string
+  /** Set for a container on this computer, reached with its runtime's exec instead of SSH. */
+  container?: string
+  containerKind?: ContainerKind
   /** Logo key of the system it runs, found when it connects (internal/platform/distro.go). */
   distro?: string
   hasPassword: boolean
@@ -50,13 +56,53 @@ export interface ServerDraft {
   /** The user typed or changed the proxy command here, which makes it theirs to run (ADR 0031). */
   proxyTyped?: boolean
   controlPath: string
+  /** A container name or ID, '' for an SSH server; host, port and auth then do not apply. */
+  container: string
+  containerKind: ContainerKind
   password: string
   passphrase: string
 }
 
 function info(v: app.ServerView): ServerInfo {
-  return { ...v, auth: v.auth as AuthMethod, state: v.state as ConnState }
+  return {
+    ...v,
+    auth: v.auth as AuthMethod,
+    containerKind: (v.containerKind || undefined) as ContainerKind | undefined,
+    state: v.state as ConnState,
+  }
 }
+
+/**
+ * How a server is reached, for the lists: user@host for SSH, and the
+ * runtime and container for a container (docker:web, or www@docker:web).
+ */
+export function serverAddress(
+  s: Pick<ServerInfo, 'user' | 'host' | 'container' | 'containerKind'>,
+): string {
+  if (!s.container) return `${s.user}@${s.host}`
+  const where = `${s.containerKind ?? 'docker'}:${s.container}`
+  return s.user ? `${s.user}@${where}` : where
+}
+
+/** A container or sandbox a runtime reports as running. */
+export interface ContainerInfo {
+  name: string
+  image?: string
+  status?: string
+}
+
+/** The containers (or sandboxes) a runtime on this computer has running. */
+export async function listContainers(kind: ContainerKind): Promise<ContainerInfo[]> {
+  if (!hasRuntime) return kind === 'docker' ? DEMO_CONTAINERS : []
+  return (await App.ListContainers(kind)) ?? []
+}
+
+/** What the browser preview offers, with no runtime to ask. */
+const DEMO_CONTAINERS: ContainerInfo[] = [
+  { name: 'web', image: 'nginx:1.27', status: 'Up 2 hours' },
+  { name: 'api', image: 'node:22-alpine', status: 'Up 2 hours' },
+  { name: 'db', image: 'postgres:16', status: 'Up 3 days' },
+]
 
 export async function listServers(): Promise<ServerInfo[]> {
   return (await App.ListServers()).map(info)

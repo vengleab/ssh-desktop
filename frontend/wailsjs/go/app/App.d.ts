@@ -22,6 +22,7 @@ import {packages} from '../models';
 import {sshconfig} from '../models';
 import {security} from '../models';
 import {conn} from '../models';
+import {container} from '../models';
 import {svc} from '../models';
 import {shortcut} from '../models';
 import {transfer} from '../models';
@@ -284,6 +285,8 @@ export function KeysPlanRemove(arg1:string,arg2:string):Promise<sshkeys.KeyPlan>
 export function KeysRemove(arg1:string,arg2:sshkeys.KeyPlan):Promise<void>;
 
 export function KeysServer(arg1:string):Promise<Array<sshkeys.ServerKey>>;
+
+export function ListContainers(arg1:string):Promise<Array<container.Info>>;
 
 export function ListServers():Promise<Array<app.ServerView>>;
 

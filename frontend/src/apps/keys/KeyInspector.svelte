@@ -28,6 +28,8 @@
     onServer: boolean
     inUse: boolean
     connected: boolean
+    /** False for a container: there is no SSH login a key could be used for. */
+    sshLogin?: boolean
     onremove: (k: AuthorizedKey) => void
     ongittest: (k: ServerKey, host: GitHost) => void
     onpush: (k: LocalKey) => void
@@ -42,6 +44,7 @@
     onServer,
     inUse,
     connected,
+    sshLogin = true,
     onremove,
     ongittest,
     onpush,
@@ -115,14 +118,16 @@
         onclick={() => sel.kind === 'local' && onpush(sel.key)}
         >{onServer ? t.keys.pushed : t.keys.pushToServer}</button
       >
-      <button
-        type="button"
-        class="btn"
-        disabled={busy || !onServer || inUse}
-        title={onServer ? '' : t.keys.useHint}
-        onclick={() => sel.kind === 'local' && onuse(sel.key)}
-        >{inUse ? t.keys.inUse : t.keys.useForServer}</button
-      >
+      {#if sshLogin}
+        <button
+          type="button"
+          class="btn"
+          disabled={busy || !onServer || inUse}
+          title={onServer ? '' : t.keys.useHint}
+          onclick={() => sel.kind === 'local' && onuse(sel.key)}
+          >{inUse ? t.keys.inUse : t.keys.useForServer}</button
+        >
+      {/if}
     {/if}
   </div>
 

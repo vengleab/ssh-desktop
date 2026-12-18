@@ -1780,6 +1780,23 @@ const ar = {
     proxy: 'متقدّم: الاتصال بالخادم باستخدام أمر (ProxyCommand)',
     proxyHint:
       'أمر طرفية ينقل الاتصال عبر stdin وstdout، مثل ProxyCommand في ssh، للخوادم التي يتطلّب الوصول إليها وسيطًا مثل websocat. يستبدل Davish الرموز %h و%p و%r بالمضيف والمنفذ والمستخدم.',
+    addContainerTitle: 'إضافة حاوية',
+    kind: 'الاتصال بـ',
+    kindSsh: 'خادم SSH',
+    kindContainer: 'حاوية Docker',
+    runtime: 'بيئة التشغيل',
+    runtimeDocker: 'حاوية',
+    runtimeSandbox: 'Docker sandbox',
+    runtimeSbx: 'sbx sandbox',
+    container: 'الحاوية',
+    containerPlaceholder: 'الاسم أو المعرّف، مثل web-1',
+    containerLoading: 'جارٍ البحث عن الحاويات العاملة…',
+    containerNone: 'لا توجد حاويات عاملة.',
+    containerHint:
+      'على هذا الحاسوب، أو حيث يشير سياق docker لديك. يشغّل Davish كل شيء داخلها عبر docker exec (docker sandbox exec وsbx exec): بلا خادم SSH ودون تثبيت أي شيء داخلها.',
+    containerUser: 'المستخدم (اختياري)',
+    containerUserPlaceholder: 'مستخدم الحاوية الافتراضي',
+    containerUserHint: 'اسم مستخدم أو uid[:gid] للتشغيل به، مثل docker exec --user.',
     save: 'حفظ واتصال',
     cancel: 'إلغاء',
     delete: 'حذف الخادم',
@@ -3586,6 +3603,8 @@ const ar = {
       'لا تفتح عبارة المرور المحفوظة هذا المفتاح الخاص. حرّر إعدادات الخادم وأعد إدخالها.',
     CONN_NOT_CONNECTED: 'الخادم غير متصل.',
     CONN_CONTROL_SOCKET: 'تعذّر استخدام مقبس التحكّم.',
+    CONN_CONTAINER:
+      'تعذّر الوصول إلى الحاوية. تأكّد من تثبيت Docker (أو sbx) وتشغيله ومن أن الحاوية قيد التشغيل.',
     SFTP_UNAVAILABLE:
       'الخادم متصل لكنه لم يشغّل SFTP، الذي يستخدمه Davish لقراءة الملفات وكتابتها. فعّل SFTP في خادم SSH الخاص به (على جهاز QNAP NAS: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
     CONN_AGENT_SIGN_TIMEOUT:

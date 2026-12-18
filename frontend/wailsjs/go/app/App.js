@@ -518,6 +518,10 @@ export function KeysServer(arg1) {
   return window['go']['app']['App']['KeysServer'](arg1);
 }
 
+export function ListContainers(arg1) {
+  return window['go']['app']['App']['ListContainers'](arg1);
+}
+
 export function ListServers() {
   return window['go']['app']['App']['ListServers']();
 }

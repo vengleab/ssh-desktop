@@ -42,6 +42,8 @@ export function duplicateDraft(source: ServerInfo, taken: readonly string[]): Se
     jumpID: source.jumpID ?? '',
     proxyCommand: source.proxyCommand ?? '',
     controlPath: '',
+    container: source.container ?? '',
+    containerKind: source.containerKind ?? 'docker',
     password: '',
     passphrase: '',
   }

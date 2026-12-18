@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
 
+  import { serverAddress } from '../../lib/api/servers'
   import { formatDuration, formatGB, formatPct, formatRateShort } from '../../lib/format'
   import { t } from '../../lib/i18n'
   import { metrics } from '../../lib/stores/metrics.svelte'
@@ -197,7 +198,7 @@
               </span>
             {/if}
           </div>
-          <span class="host">{srv.user}@{srv.host}</span>
+          <span class="host">{serverAddress(srv)}</span>
         </div>
       </div></td
     >
@@ -264,7 +265,7 @@
             </span>
           {/if}
         </header>
-        <p class="host">{srv.user}@{srv.host}</p>
+        <p class="host">{serverAddress(srv)}</p>
       </div>
     </div>
 

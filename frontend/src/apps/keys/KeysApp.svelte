@@ -302,6 +302,8 @@
         jumpID: server.jumpID ?? '',
         proxyCommand: server.proxyCommand ?? '',
         controlPath: server.controlPath ?? '',
+        container: '',
+        containerKind: 'docker',
         password: '',
         passphrase: pass,
       })
@@ -395,6 +397,7 @@
           server?.auth === 'key' &&
           server.keyPath === current.key.path}
         {connected}
+        sshLogin={!server?.container}
         onremove={(k) => void remove(k)}
         ongittest={(k, h) => void gitTest(k, h)}
         onpush={(k) => void push(k)}

@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"davish/internal/apperr"
+	"davish/internal/container"
 )
 
 // AuthMethod is how the app authenticates to a server.
@@ -70,6 +71,16 @@ type Server struct {
 	// OpenSSH then does the authentication and host key check. Empty is the
 	// normal login. Unix only.
 	ControlPath string `json:"controlPath,omitempty"`
+	// Container, when set, makes the server a container on this computer
+	// (or reached by this computer's docker), not an SSH server: Davish runs
+	// everything in it with the runtime's exec command, ContainerKind says
+	// which (internal/container). Host then holds the container's name for
+	// the lists, User is the user to exec as (empty: the container's own),
+	// and Port, Auth and the jump, proxy and control settings do not apply.
+	Container string `json:"container,omitempty"`
+	// ContainerKind is "docker" (docker exec), "sandbox" (docker sandbox
+	// exec) or "sbx" (sbx exec); set only with Container.
+	ContainerKind string `json:"containerKind,omitempty"`
 	// Distro is which logo the server gets: "ubuntu", "debian", "windows",
 	// "macos"… or "linux" for a distribution without its own. Davish finds
 	// it when the server connects (SetDistro); Save never takes it from the
@@ -410,6 +421,7 @@ func normalize(srv Server) Server {
 	srv.JumpID = strings.TrimSpace(srv.JumpID)
 	srv.ProxyCommand = strings.TrimSpace(srv.ProxyCommand)
 	srv.ControlPath = strings.TrimSpace(srv.ControlPath)
+	srv.Container = strings.TrimSpace(srv.Container)
 	srv.Tag = strings.Join(strings.Fields(srv.Tag), " ")
 	srv.Group = strings.Join(strings.Fields(srv.Group), " ")
 	if srv.Port == 0 {
@@ -418,6 +430,18 @@ func normalize(srv Server) Server {
 	if srv.Auth != AuthKey {
 		srv.KeyPath = ""
 	}
+	if srv.Container == "" {
+		srv.ContainerKind = ""
+		return srv
+	}
+	// A container is reached by its runtime: no address, login method or
+	// tunnel of SSH's applies, and none is kept to surprise a later edit.
+	if srv.ContainerKind == "" {
+		srv.ContainerKind = string(container.KindDocker)
+	}
+	srv.Host, srv.Port = srv.Container, defaultPort
+	srv.Auth, srv.KeyPath = AuthAgent, ""
+	srv.JumpID, srv.ProxyCommand, srv.ControlPath = "", "", ""
 	return srv
 }
 
@@ -433,6 +457,9 @@ var (
 
 func validate(srv Server) error {
 	invalid := func(msg string) error { return apperr.New(apperr.InvalidInput, msg) }
+	if srv.Container != "" {
+		return validateContainer(srv, invalid)
+	}
 	switch {
 	case srv.Name == "" || len(srv.Name) > 64:
 		return invalid("name must be 1-64 characters")
@@ -468,6 +495,28 @@ func validate(srv Server) error {
 		return invalid("control socket path must be absolute or start with ~/")
 	case len(srv.ControlPath) > 1024:
 		return invalid("control socket path is too long")
+	}
+	return nil
+}
+
+// validateContainer checks a container server: its runtime, name and user,
+// and the settings every server has.
+func validateContainer(srv Server, invalid func(string) error) error {
+	switch {
+	case srv.Name == "" || len(srv.Name) > 64:
+		return invalid("name must be 1-64 characters")
+	case !container.ValidName(srv.Container):
+		return invalid("container must be a container name or ID")
+	case !container.Kind(srv.ContainerKind).Valid():
+		return invalid("unknown container runtime")
+	case !container.ValidUser(srv.User):
+		return invalid("user is not a valid user or uid")
+	case srv.Color != "" && !hexColor.MatchString(srv.Color):
+		return invalid("color must be #rrggbb")
+	case utf8.RuneCountInString(srv.Tag) > maxTagLen || strings.ContainsFunc(srv.Tag, unicode.IsControl):
+		return invalid("tag must be at most 24 characters")
+	case utf8.RuneCountInString(srv.Group) > maxGroupLen || strings.ContainsFunc(srv.Group, unicode.IsControl):
+		return invalid("group must be at most 40 characters")
 	}
 	return nil
 }

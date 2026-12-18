@@ -91,3 +91,20 @@ describe('duplicateDraft', () => {
     })
   })
 })
+
+describe('duplicateDraft of a container', () => {
+  it('keeps the container and its runtime', () => {
+    const d = duplicateDraft(
+      server({ container: 'claude-box', containerKind: 'sbx', host: 'claude-box', user: '' }),
+      ['app'],
+    )
+    expect(d).toMatchObject({ container: 'claude-box', containerKind: 'sbx', user: '' })
+  })
+
+  it('leaves an SSH server an SSH server', () => {
+    expect(duplicateDraft(server(), ['app'])).toMatchObject({
+      container: '',
+      containerKind: 'docker',
+    })
+  })
+})
