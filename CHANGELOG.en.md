@@ -4,6 +4,9 @@ Notable changes to Davish, in English. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- **Containers and Docker sandboxes as servers**: the server dialog's **Connection** has **Container**, for a container reached with `docker exec`, a Docker Desktop sandbox (`docker sandbox exec`) or an `sbx` sandbox (`sbx exec`), with the running ones listed as you click the field. No SSH server, port or key is needed, and nothing is installed in the container: Terminal, Files, Logs, Monitor and the other apps work through the runtime's exec command, files through the container's own `sftp-server` or, in a slim image, through `cat` and `stat`. Ports & tunnels and Browser reach the container's ports with `socat`, `nc` or bash. A command still running when its window closes is ended in the container, and a container that stops reconnects once it runs again.
+
 ## [1.17.1] - 2026-12-19
 
 ### Added

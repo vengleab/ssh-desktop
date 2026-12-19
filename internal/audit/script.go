@@ -21,6 +21,10 @@ type Target struct {
 	Port int
 	// Jump is "user@host:port" of the jump host, "" when direct.
 	Jump string
+	// Container, when set, is a container reached with its runtime's exec
+	// command instead of ssh; ContainerKind is "docker", "sandbox" or "sbx".
+	Container     string
+	ContainerKind string
 }
 
 // Targets maps saved servers by ID, with their jump host resolved.
@@ -31,7 +35,7 @@ func Targets(servers []store.Server) map[string]Target {
 	}
 	out := map[string]Target{}
 	for _, s := range servers {
-		t := Target{Name: s.Name, User: s.User, Host: s.Host, Port: s.Port}
+		t := Target{Name: s.Name, User: s.User, Host: s.Host, Port: s.Port, Container: s.Container, ContainerKind: s.ContainerKind}
 		if j, ok := byID[s.JumpID]; ok && s.JumpID != "" {
 			t.Jump = j.User + "@" + j.Host
 			if j.Port != 22 && j.Port != 0 {
@@ -114,6 +118,13 @@ func Script(entries []Entry, targets map[string]Target, opt ScriptOptions) strin
 }
 
 func address(t Target) string {
+	if t.Container != "" {
+		a := kindOf(t) + ":" + t.Container
+		if t.User != "" {
+			a = t.User + "@" + a
+		}
+		return a
+	}
 	a := t.User + "@" + t.Host
 	if t.Port != 22 && t.Port != 0 {
 		a += ":" + strconv.Itoa(t.Port)
@@ -125,6 +136,9 @@ func address(t Target) string {
 }
 
 func sshPrefix(t Target) string {
+	if t.Container != "" {
+		return execPrefix(t)
+	}
 	args := []string{"-t"}
 	if t.Port != 22 && t.Port != 0 {
 		args = append(args, "-p", strconv.Itoa(t.Port))
@@ -134,6 +148,31 @@ func sshPrefix(t Target) string {
 	}
 	args = append(args, t.User+"@"+t.Host, "--")
 	return shellx.Cmd("ssh", args...).String()
+}
+
+func kindOf(t Target) string {
+	if t.ContainerKind == "" {
+		return "docker"
+	}
+	return t.ContainerKind
+}
+
+// execPrefix runs a line in a container as Davish did: the runtime's exec,
+// with a terminal for prompts, through the container's sh.
+func execPrefix(t Target) string {
+	name, args := "docker", []string{"exec"}
+	switch kindOf(t) {
+	case "sandbox":
+		args = []string{"sandbox", "exec"}
+	case "sbx":
+		name = "sbx"
+	}
+	args = append(args, "-it")
+	if t.User != "" {
+		args = append(args, "-u", t.User)
+	}
+	args = append(args, t.Container, "sh", "-c")
+	return shellx.Cmd(name, args...).String()
 }
 
 // The forms sudo.Keeper gives a line run as root (internal/sudo).

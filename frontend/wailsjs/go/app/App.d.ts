@@ -18,6 +18,7 @@ import {conn} from '../models';
 import {portable} from '../models';
 import {keybindings} from '../models';
 import {sshkeys} from '../models';
+import {container} from '../models';
 import {lock} from '../models';
 import {logs} from '../models';
 import {sysmon} from '../models';
@@ -370,6 +371,8 @@ export function KeysRemove(arg1:string,arg2:sshkeys.KeyPlan):Promise<void>;
 export function KeysServer(arg1:string):Promise<Array<sshkeys.ServerKey>>;
 
 export function LaunchRDP(arg1:string):Promise<void>;
+
+export function ListContainers(arg1:string):Promise<Array<container.Info>>;
 
 export function ListServers():Promise<Array<app.ServerView>>;
 

@@ -4,6 +4,9 @@ Mọi thay đổi đáng chú ý của Davish. Định dạng theo [Keep a Chang
 
 ## [Unreleased]
 
+### Thêm
+- **Container và Docker sandbox làm server**: mục **Kết nối** trong hộp thoại server có **Container**, cho container mở bằng `docker exec`, sandbox của Docker Desktop (`docker sandbox exec`) hoặc sandbox `sbx` (`sbx exec`); bấm vào ô là hiện các container đang chạy. Không cần máy chủ SSH, cổng hay khóa, và không cài gì vào container: Terminal, Files, Logs, Monitor và các app khác chạy qua lệnh exec của môi trường đó, file đi qua `sftp-server` của container hoặc, với image tối giản, qua `cat` và `stat`. Ports & tunnels và Browser tới cổng của container bằng `socat`, `nc` hoặc bash. Lệnh còn chạy khi cửa sổ của nó đóng sẽ được dừng trong container, và container dừng thì tự nối lại khi nó chạy lại.
+
 ## [1.17.1] - 2026-12-19
 
 ### Thêm

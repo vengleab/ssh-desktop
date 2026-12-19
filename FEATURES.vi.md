@@ -16,6 +16,12 @@ Server có thể lưu ở dạng **Chỉ SFTP** thay vì đăng nhập SSH đầ
 
 Mở server này là vào Files. Tải lên, tải xuống, đổi tên, xóa file hoặc thư mục trống, Editor và trình xem ảnh đều đi qua SFTP. Thư mục còn nội dung không bị xóa, vì làm vậy phải đi qua các tên có thể bị đổi thành link. Terminal, dịch vụ, Docker và các app khác không được mở (Launchpad hiện chúng mờ), và các thao tác trong Files cần lệnh cũng vậy: tìm cả cây thư mục, nén, và mọi việc dùng sudo. Server lưu từ trước, và server nhập từ PuTTY, Tabby hoặc `~/.ssh/config`, vẫn là SSH đầy đủ.
 
+## Container và Docker sandbox
+
+Một server cũng có thể là **Container**. Trong hộp thoại server chọn **Kết nối → Container**, rồi môi trường (**Container** cho `docker exec`, **Docker sandbox** cho `docker sandbox exec`, **Sandbox sbx** cho `sbx exec`) và tên hoặc ID của container; bấm vào ô là hiện các container đang chạy. Để trống người dùng thì dùng người dùng của chính container, hoặc gõ tên hay `uid[:gid]` như `docker exec --user`. Container chạy trên máy này, hoặc nơi docker context hay `DOCKER_HOST` của bạn trỏ tới.
+
+Không cần máy chủ SSH, cổng hay khóa: Davish chạy mọi lệnh, terminal và thao tác file bằng lệnh exec của môi trường đó, qua `/bin/sh` của container, bằng shell đăng nhập của người dùng trong `/etc/passwd` và bắt đầu ở thư mục nhà, như một lần đăng nhập SSH. Mọi app đều dùng được, như với server SSH. File đi qua `sftp-server` của container nếu có, không thì qua `cat`, `stat`, `mv`…, nên image tối giản cũng dùng được; Davish không cài gì vào trong. Ports & tunnels và Browser tới các cổng của container bằng `socat`, `nc` hoặc bash, cái nào có. Lệnh còn chạy khi cửa sổ của nó đóng sẽ được dừng trong container, điều `docker exec` không tự làm. Container dừng thì kết nối tự nối lại khi nó chạy lại. Nhật ký lệnh xuất lệnh của container thành dòng `docker exec -it … sh -c`.
+
 ## Terminal
 
 xterm.js nhiều tab, copy/paste, vẽ bằng GPU, và prompt powerline tùy chọn được nạp vào bash lúc đăng nhập, không ghi gì lên server.

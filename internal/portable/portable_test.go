@@ -411,3 +411,19 @@ func TestOverwriteKeepsLocalOnlyFields(t *testing.T) {
 		t.Errorf("an update dropped the distro found on this machine: %+v", got[0])
 	}
 }
+
+// A container server travels with its container and runtime, and comes back
+// as the same container.
+func TestContainerRecordRoundTrips(t *testing.T) {
+	srv := store.Server{
+		ID: "c1", Name: "app", Host: "web-1", Port: 22, Auth: store.AuthAgent,
+		Protocol: store.ProtocolContainer, Container: "web-1", ContainerKind: "sbx",
+	}
+	back := ServerOf(RecordOf(srv))
+	if back.Protocol != store.ProtocolContainer || back.Container != "web-1" || back.ContainerKind != "sbx" {
+		t.Fatalf("lost on the way: %+v", back)
+	}
+	if err := store.Check(back); err != nil {
+		t.Errorf("an imported container is refused: %v", err)
+	}
+}

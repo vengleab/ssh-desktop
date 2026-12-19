@@ -2050,6 +2050,9 @@ const vi = {
     protocolSFTPHint: 'Chỉ Files, không mở shell. Dành cho tài khoản chỉ cho phép SFTP.',
     protocolRDP: 'RDP',
     protocolRDPHint: 'Mở Remote Desktop của máy này. Davish không mở shell.',
+    protocolContainer: 'Container',
+    protocolContainerHint:
+      'Terminal, file và các app khác trong một container trên máy này, qua docker exec. Không cần SSH.',
     domain: 'Miền',
     domainHint: 'Không bắt buộc. Không phải mật khẩu.',
     passwordWindows:
@@ -2105,6 +2108,20 @@ const vi = {
     proxy: 'Nâng cao: kết nối qua một lệnh (ProxyCommand)',
     proxyHint:
       'Một lệnh shell mà stdin/stdout của nó mang kết nối, giống ProxyCommand của ssh, dành cho server sau một relay như websocat. Token %h, %p, %r được thay bằng host, port và user.',
+    addContainerTitle: 'Thêm container',
+    runtime: 'Môi trường',
+    runtimeDocker: 'Container',
+    runtimeSandbox: 'Docker sandbox',
+    runtimeSbx: 'Sandbox sbx',
+    container: 'Container',
+    containerPlaceholder: 'tên hoặc ID, vd. web-1',
+    containerLoading: 'Đang hỏi các container đang chạy…',
+    containerNone: 'Không thấy container nào đang chạy.',
+    containerHint:
+      'Trên máy này, hoặc nơi docker context của bạn trỏ tới. Davish chạy mọi thứ trong đó bằng docker exec (docker sandbox exec, sbx exec): không cần máy chủ SSH, không cài gì vào trong.',
+    containerUser: 'Người dùng (tuỳ chọn)',
+    containerUserPlaceholder: 'người dùng mặc định của container',
+    containerUserHint: 'Tên người dùng hoặc uid[:gid] để chạy, như docker exec --user.',
     save: 'Lưu và kết nối',
     cancel: 'Hủy',
     delete: 'Xóa server',
@@ -4516,6 +4533,8 @@ const vi = {
       'Passphrase đã lưu không mở được private key này. Hãy sửa server và nhập lại.',
     CONN_NOT_CONNECTED: 'Server chưa được kết nối.',
     CONN_CONTROL_SOCKET: 'Không dùng được control socket.',
+    CONN_CONTAINER:
+      'Không kết nối được tới container. Hãy kiểm tra Docker (hoặc sbx) đã cài và đang chạy, và container đã được khởi động.',
     SFTP_UNAVAILABLE:
       'Server đã kết nối nhưng không mở SFTP, thứ Davish dùng để đọc và ghi file. Hãy bật SFTP trong SSH server (trên NAS QNAP: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
     SFTP_ONLY: 'Chỉ SFTP: Davish không chạy lệnh trên server này.',

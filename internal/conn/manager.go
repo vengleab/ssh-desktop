@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	"davish/internal/apperr"
+	"davish/internal/container"
 	"davish/internal/events"
 	"davish/internal/platform"
 	"davish/internal/store"
@@ -822,12 +823,31 @@ func (m *Manager) redial(ctx context.Context, id string) (*ssh.Client, error) {
 		if err == nil {
 			return client, nil
 		}
+		// A container that stopped may start again, as a server may come
+		// back on the network.
 		var ae *apperr.Error
-		if !errors.As(err, &ae) || ae.Code != apperr.ConnUnreachable {
+		if !errors.As(err, &ae) || (ae.Code != apperr.ConnUnreachable && ae.Code != apperr.ConnContainer) {
 			return nil, err
 		}
 		wait = min(wait*2, m.opts.BackoffMax)
 	}
+}
+
+// dialContainer reaches a container through its runtime's exec command
+// (internal/container): no network, host key or login of SSH's. A
+// container that stops answering ends the client, which reconnects as a
+// dropped server does.
+func (m *Manager) dialContainer(ctx context.Context, srv store.Server) (*ssh.Client, error) {
+	return container.Dial(ctx, container.Target{
+		Kind: container.Kind(srv.ContainerKind),
+		Name: srv.Container,
+		User: srv.User,
+	}, container.Options{
+		CheckInterval: m.opts.KeepaliveInterval,
+		CheckMisses:   m.opts.KeepaliveMisses,
+		CheckTimeout:  m.opts.DialTimeout,
+		Log:           m.log,
+	})
 }
 
 // maxJumps bounds a ProxyJump chain and stops servers that jump through
@@ -856,6 +876,9 @@ func (m *Manager) CheckKeyLogin(ctx context.Context, id string) error {
 	if srv.ControlPath != "" {
 		return apperr.New(apperr.InvalidInput, "a control socket reuses an open connection, so a key login cannot be tried")
 	}
+	if srv.IsContainer() {
+		return apperr.New(apperr.InvalidInput, "a container has no SSH login")
+	}
 	c, err := m.dial(ctx, id)
 	if err != nil {
 		return err
@@ -870,6 +893,9 @@ func (m *Manager) dialVia(ctx context.Context, target, id string, depth int) (*s
 	srv, err := m.servers.Server(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if srv.IsContainer() {
+		return m.dialContainer(ctx, srv)
 	}
 	if srv.ControlPath != "" {
 		return m.dialControl(ctx, srv)

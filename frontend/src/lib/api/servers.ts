@@ -1,15 +1,21 @@
 // Typed wrappers for the server and connection bindings (internal/app/servers.go).
 import * as App from '../../../wailsjs/go/app/App'
 import type { app } from '../../../wailsjs/go/models'
+import { hasRuntime } from './runtime'
 
 export type AuthMethod = 'agent' | 'key' | 'password'
+/** How a container server is reached: docker exec, docker sandbox exec or sbx exec. */
+export type ContainerKind = 'docker' | 'sandbox' | 'sbx'
 
-/** How Davish uses the connection. Missing and "ssh" are a full login. */
-export type ServerProtocol = 'ssh' | 'sftp' | 'rdp'
+/**
+ * How Davish uses the connection. Missing and "ssh" are a full login;
+ * "container" is a container reached with its runtime's exec command.
+ */
+export type ServerProtocol = 'ssh' | 'sftp' | 'rdp' | 'container'
 
 /** What a saved server says, with the empty default read as SSH. */
 export function serverProtocol(v: string | undefined): ServerProtocol {
-  if (v === 'sftp' || v === 'rdp') return v
+  if (v === 'sftp' || v === 'rdp' || v === 'container') return v
   return 'ssh'
 }
 export type ConnState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'failed'
@@ -37,9 +43,15 @@ export interface ServerInfo {
   /** ssh ProxyCommand: its stdin/stdout carry the connection, '' when none. */
   proxyCommand?: string
   controlPath?: string
+  /** Set for a container on this computer, reached with its runtime's exec instead of SSH. */
+  container?: string
+  containerKind?: ContainerKind
   /** Logo key of the system it runs, found when it connects (internal/platform/distro.go). */
   distro?: string
-  /** "sftp" opens only Files. "rdp" opens Remote Desktop. Missing or "ssh" is a full login. */
+  /**
+   * "sftp" opens only Files. "rdp" opens Remote Desktop. "container" runs in a
+   * container. Missing or "ssh" is a full login.
+   */
   protocol?: ServerProtocol
   /** Windows domain of an RDP login. Not a secret. */
   domain?: string
@@ -64,10 +76,13 @@ export interface ServerDraft {
   jumpID: string
   proxyCommand: string
   controlPath: string
-  /** "ssh", "sftp" or "rdp". The backend stores "ssh" as empty. */
+  /** "ssh", "sftp", "rdp" or "container". The backend stores "ssh" as empty. */
   protocol: ServerProtocol
   /** Windows domain of an RDP login. Not a secret. */
   domain: string
+  /** With protocol "container": its name or ID. Host, port and auth then do not apply. */
+  container: string
+  containerKind: ContainerKind
   password: string
   passphrase: string
   /** The saved login picked in the form (ADR 0045); its secret is copied on save. */
@@ -78,10 +93,43 @@ function info(v: app.ServerView): ServerInfo {
   return {
     ...v,
     auth: v.auth as AuthMethod,
+    containerKind: (v.containerKind || undefined) as ContainerKind | undefined,
     state: v.state as ConnState,
     protocol: serverProtocol(v.protocol),
   }
 }
+
+/**
+ * How a server is reached, for the lists: user@host for SSH, and the
+ * runtime and container for a container (docker:web, or www@docker:web).
+ */
+export function serverAddress(
+  s: Pick<ServerInfo, 'user' | 'host' | 'container' | 'containerKind'>,
+): string {
+  if (!s.container) return `${s.user}@${s.host}`
+  const where = `${s.containerKind ?? 'docker'}:${s.container}`
+  return s.user ? `${s.user}@${where}` : where
+}
+
+/** A container or sandbox a runtime reports as running. */
+export interface ContainerInfo {
+  name: string
+  image?: string
+  status?: string
+}
+
+/** The containers (or sandboxes) a runtime on this computer has running. */
+export async function listContainers(kind: ContainerKind): Promise<ContainerInfo[]> {
+  if (!hasRuntime) return kind === 'docker' ? DEMO_CONTAINERS : []
+  return (await App.ListContainers(kind)) ?? []
+}
+
+/** What the browser preview offers, with no runtime to ask. */
+const DEMO_CONTAINERS: ContainerInfo[] = [
+  { name: 'web', image: 'nginx:1.27', status: 'Up 2 hours' },
+  { name: 'api', image: 'node:22-alpine', status: 'Up 2 hours' },
+  { name: 'db', image: 'postgres:16', status: 'Up 3 days' },
+]
 
 export async function listServers(): Promise<ServerInfo[]> {
   return (await App.ListServers()).map(info)

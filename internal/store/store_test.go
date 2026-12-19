@@ -730,3 +730,54 @@ func TestValidateKeepsNotes(t *testing.T) {
 		t.Errorf("notes refused: %v", err)
 	}
 }
+
+func TestContainerServer(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	ctx := context.Background()
+	srv := Server{
+		Name: "app", Container: " my_app-1 ", User: "", Auth: AuthKey, KeyPath: "~/.ssh/id",
+		JumpID: "other", ProxyCommand: "nc %h %p", ControlPath: "/tmp/m.sock", Host: "ignored host",
+	}
+	got, err := s.Save(ctx, srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Protocol != ProtocolContainer || got.Container != "my_app-1" || got.ContainerKind != "docker" || got.Host != "my_app-1" ||
+		got.Auth != AuthAgent || got.KeyPath != "" || got.JumpID != "" || got.ProxyCommand != "" ||
+		got.ControlPath != "" || got.ProxyTrust != "" {
+		t.Errorf("not normalized: %+v", got)
+	}
+
+	for _, kind := range []string{"sandbox", "sbx"} {
+		c := Server{Name: "box", Container: "claude-box", ContainerKind: kind, User: "1000:1000"}
+		if _, err := s.Save(ctx, c); err != nil {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+	for name, edit := range map[string]func(*Server){
+		"bad container": func(c *Server) { c.Container = "-it" },
+		"shell in name": func(c *Server) { c.Container = "a;reboot" },
+		"unknown kind":  func(c *Server) { c.ContainerKind = "podman" },
+		"bad user":      func(c *Server) { c.User = "root; rm" },
+		"dash user":     func(c *Server) { c.User = "-u" },
+		"no name":       func(c *Server) { c.Name = "" },
+		"bad color":     func(c *Server) { c.Color = "red" },
+	} {
+		c := Server{Name: "box", Container: "box"}
+		edit(&c)
+		if _, err := s.Save(ctx, c); codeOf(err) != apperr.InvalidInput {
+			t.Errorf("%s: err = %v; want INVALID_INPUT", name, err)
+		}
+	}
+
+	// Turning it back into an SSH server drops the container and runtime.
+	got.Protocol, got.Host, got.User = ProtocolSSH, "10.0.0.5", "root"
+	back, err := s.Save(ctx, got)
+	if err != nil || back.Protocol != "" || back.Container != "" || back.ContainerKind != "" {
+		t.Errorf("back to SSH: %+v %v", back, err)
+	}
+	// The container type with no container is refused.
+	if _, err := s.Save(ctx, Server{Name: "x", Protocol: ProtocolContainer}); codeOf(err) != apperr.InvalidInput {
+		t.Errorf("container with no name: %v", err)
+	}
+}

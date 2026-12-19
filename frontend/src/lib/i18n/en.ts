@@ -2057,6 +2057,9 @@ const en = {
     protocolSFTPHint: 'Files only, with no shell. For accounts that allow only SFTP.',
     protocolRDP: 'RDP',
     protocolRDPHint: 'Opens Remote Desktop on this computer. Davish does not open a shell.',
+    protocolContainer: 'Container',
+    protocolContainerHint:
+      'Terminal, files and the other apps in a container on this computer, through docker exec. No SSH needed.',
     domain: 'Domain',
     domainHint: 'Optional. Not the password.',
     passwordWindows: 'On Windows it is also kept in Credential Manager, outside Davish’s lock.',
@@ -2112,6 +2115,20 @@ const en = {
     proxy: 'Advanced: reach this server through a command (ProxyCommand)',
     proxyHint:
       'A shell command whose stdin and stdout carry the connection, like ssh’s ProxyCommand, for servers behind a relay such as websocat. Tokens %h, %p and %r become the host, port and user.',
+    addContainerTitle: 'Add a container',
+    runtime: 'Runtime',
+    runtimeDocker: 'Container',
+    runtimeSandbox: 'Docker sandbox',
+    runtimeSbx: 'sbx sandbox',
+    container: 'Container',
+    containerPlaceholder: 'name or ID, e.g. web-1',
+    containerLoading: 'Asking for running containers…',
+    containerNone: 'No running containers found.',
+    containerHint:
+      'On this computer, or wherever your docker context points. Davish runs everything in it with docker exec (docker sandbox exec, sbx exec): no SSH server and nothing installed inside.',
+    containerUser: 'User (optional)',
+    containerUserPlaceholder: 'the container’s own user',
+    containerUserHint: 'A user name or uid[:gid] to run as, like docker exec --user.',
     save: 'Save and connect',
     cancel: 'Cancel',
     delete: 'Delete server',
@@ -4543,6 +4560,8 @@ const en = {
       'The saved passphrase does not open this private key. Edit the server and type it again.',
     CONN_NOT_CONNECTED: 'The server is not connected.',
     CONN_CONTROL_SOCKET: 'Control socket could not be used.',
+    CONN_CONTAINER:
+      'The container could not be reached. Check that Docker (or sbx) is installed and running and that the container is started.',
     SFTP_UNAVAILABLE:
       'The server is connected but did not start SFTP, which Davish uses to read and write files. Turn SFTP on in its SSH server (on a QNAP NAS: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
     SFTP_ONLY: 'SFTP only: Davish does not run commands on this server.',

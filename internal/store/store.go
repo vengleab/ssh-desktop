@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"davish/internal/apperr"
+	"davish/internal/container"
 	"davish/internal/profile"
 )
 
@@ -51,6 +52,9 @@ const (
 	// ProtocolRDP opens the computer's own Remote Desktop client. Davish
 	// does not speak RDP itself, and does not open an SSH session.
 	ProtocolRDP Protocol = "rdp"
+	// ProtocolContainer is a container on this computer, reached with its
+	// runtime's exec command (Container, ContainerKind) instead of SSH.
+	ProtocolContainer Protocol = "container"
 )
 
 // Server is one saved server. It never holds a secret: passwords and key
@@ -94,6 +98,17 @@ type Server struct {
 	// OpenSSH then does the authentication and host key check. Empty is the
 	// normal login. Unix only.
 	ControlPath string `json:"controlPath,omitempty"`
+	// Container is the container's name or ID when Protocol is "container":
+	// a container on this computer (or wherever its docker points), not an
+	// SSH server. Davish runs everything in it with the runtime's exec
+	// command, ContainerKind says which (internal/container). Host then holds
+	// the container's name for the lists, User is the user to exec as (empty:
+	// the container's own), and Port, Auth and the jump, proxy and control
+	// settings do not apply.
+	Container string `json:"container,omitempty"`
+	// ContainerKind is "docker" (docker exec), "sandbox" (docker sandbox
+	// exec) or "sbx" (sbx exec); set only with Container.
+	ContainerKind string `json:"containerKind,omitempty"`
 	// Distro is which logo the server gets: "ubuntu", "debian", "windows",
 	// "macos"… or "linux" for a distribution without its own. Davish finds
 	// it when the server connects (SetDistro); Save never takes it from the
@@ -105,8 +120,9 @@ type Server struct {
 	// (ADR 0041). Servers saved before they existed have neither.
 	UpdatedAt string `json:"updatedAt,omitempty"`
 	Version   int    `json:"version,omitempty"`
-	// Protocol is SSH (empty or "ssh"), SFTP-only ("sftp"), or Remote Desktop
-	// ("rdp"). Empty is the full login every server had before the field existed.
+	// Protocol is SSH (empty or "ssh"), SFTP-only ("sftp"), Remote Desktop
+	// ("rdp") or a container ("container"). Empty is the full login every
+	// server had before the field existed.
 	Protocol Protocol `json:"protocol,omitempty"`
 	// Domain is the Windows domain for an RDP login. Empty means the
 	// username is used as typed. It is not a secret.
@@ -118,6 +134,10 @@ func (s Server) SFTPOnly() bool { return s.Protocol == ProtocolSFTP }
 
 // RDP reports whether this server opens in the system Remote Desktop client.
 func (s Server) RDP() bool { return s.Protocol == ProtocolRDP }
+
+// IsContainer reports whether this server is a container reached with its
+// runtime's exec command.
+func (s Server) IsContainer() bool { return s.Protocol == ProtocolContainer }
 
 // file is the on-disk layout of servers.json. Slice order is display order.
 type file struct {
@@ -470,7 +490,13 @@ func normalize(srv Server) Server {
 	srv.JumpID = strings.TrimSpace(srv.JumpID)
 	srv.ProxyCommand = strings.TrimSpace(srv.ProxyCommand)
 	srv.ControlPath = strings.TrimSpace(srv.ControlPath)
+	srv.Container = strings.TrimSpace(srv.Container)
 	srv.Protocol = Protocol(strings.ToLower(strings.TrimSpace(string(srv.Protocol))))
+	// A container name with no type is a container; with any type named,
+	// "ssh" included, the type wins and the container is dropped.
+	if srv.Protocol == "" && srv.Container != "" {
+		srv.Protocol = ProtocolContainer
+	}
 	// "ssh" is the default. Leaving it empty keeps a server saved before
 	// the field existed identical on disk, and a re-save of one does too.
 	if srv.Protocol == ProtocolSSH {
@@ -500,6 +526,19 @@ func normalize(srv Server) Server {
 	if srv.Auth != AuthKey {
 		srv.KeyPath = ""
 	}
+	if !srv.IsContainer() {
+		srv.Container, srv.ContainerKind = "", ""
+		return srv
+	}
+	// A container is reached by its runtime: no address, login method or
+	// tunnel of SSH's applies, and none is kept to surprise a later edit.
+	if srv.ContainerKind == "" {
+		srv.ContainerKind = string(container.KindDocker)
+	}
+	srv.Host, srv.Port = srv.Container, defaultPort
+	srv.Auth, srv.KeyPath = AuthAgent, ""
+	srv.JumpID, srv.ProxyCommand, srv.ControlPath, srv.ProxyTrust = "", "", "", ""
+	srv.Domain = ""
 	return srv
 }
 
@@ -533,6 +572,9 @@ func Check(srv Server) error { return validate(normalize(srv)) }
 
 func validate(srv Server) error {
 	invalid := func(msg string) error { return apperr.New(apperr.InvalidInput, msg) }
+	if srv.IsContainer() {
+		return validateContainer(srv, invalid)
+	}
 	switch {
 	case srv.Name == "" || len(srv.Name) > 64:
 		return invalid("name must be 1-64 characters")
@@ -572,10 +614,34 @@ func validate(srv Server) error {
 		return invalid("control socket path must be absolute or start with ~/")
 	case len(srv.ControlPath) > 1024:
 		return invalid("control socket path is too long")
-	case srv.Protocol != "" && srv.Protocol != ProtocolSFTP && srv.Protocol != ProtocolRDP:
+	case srv.Protocol != "" && srv.Protocol != ProtocolSFTP && srv.Protocol != ProtocolRDP && srv.Protocol != ProtocolContainer:
 		return invalid("unknown connection type")
 	case srv.Domain != "" && !domainName.MatchString(srv.Domain):
 		return invalid("domain is not a valid Windows domain")
+	}
+	return nil
+}
+
+// validateContainer checks a container server: its runtime, name and user,
+// and the settings every server has.
+func validateContainer(srv Server, invalid func(string) error) error {
+	switch {
+	case srv.Name == "" || len(srv.Name) > 64:
+		return invalid("name must be 1-64 characters")
+	case !container.ValidName(srv.Container):
+		return invalid("container must be a container name or ID")
+	case !container.Kind(srv.ContainerKind).Valid():
+		return invalid("unknown container runtime")
+	case !container.ValidUser(srv.User):
+		return invalid("user is not a valid user or uid")
+	case srv.Color != "" && !hexColor.MatchString(srv.Color):
+		return invalid("color must be #rrggbb")
+	case utf8.RuneCountInString(srv.Tag) > maxTagLen || strings.ContainsFunc(srv.Tag, unicode.IsControl):
+		return invalid("tag must be at most 24 characters")
+	case utf8.RuneCountInString(srv.Group) > maxGroupLen || strings.ContainsFunc(srv.Group, unicode.IsControl):
+		return invalid("group must be at most 40 characters")
+	case utf8.RuneCountInString(srv.Notes) > maxNotesLen || strings.ContainsFunc(srv.Notes, notesControl):
+		return invalid("notes must be at most 20000 characters")
 	}
 	return nil
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { serverAddress } from '../api/servers'
   import { t } from '../i18n'
   import { bindings } from '../keys/bindings.svelte'
   import { type ConnState, type Server, servers } from '../stores/servers.svelte'
@@ -127,7 +128,7 @@
           {#if s.protocol === 'rdp'}<span class="proto">{t.servers.overview.rdp}</span>{/if}
           {#if s.tag}<TagChip tag={s.tag} color={s.color} />{/if}
         </span>
-        <span class="sub">{s.user}@{s.host}</span>
+        <span class="sub">{serverAddress(s)}</span>
       </span>
       {#if key}<span class="sub key">{key}</span>{/if}
       <!-- The server's own color, when no tag chip is there to carry it. -->

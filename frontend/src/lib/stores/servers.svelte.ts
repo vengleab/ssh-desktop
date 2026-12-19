@@ -9,7 +9,7 @@ import { type ErrorCode, toUserError } from '../api/errors'
 import { hasRuntime } from '../api/runtime'
 import * as api from '../api/servers'
 import { t } from '../i18n'
-import type { ConnState, Platform, ServerDraft, ServerInfo } from '../api/servers'
+import type { ConnState, Platform, ServerDraft, ServerInfo, ServerProtocol } from '../api/servers'
 import { displayOrder } from '../shell/groups'
 import { dockPins } from './dock.svelte'
 import { load, save } from './persist'
@@ -124,8 +124,8 @@ class Servers {
     return this.list.find((s) => s.id === id)?.platform ?? 'unknown'
   }
 
-  /** SSH unless the server was saved as SFTP-only or Remote Desktop. */
-  protocolOf(id: string): 'ssh' | 'sftp' | 'rdp' {
+  /** SSH unless the server was saved as SFTP-only, Remote Desktop or a container. */
+  protocolOf(id: string): ServerProtocol {
     return this.list.find((s) => s.id === id)?.protocol ?? 'ssh'
   }
 

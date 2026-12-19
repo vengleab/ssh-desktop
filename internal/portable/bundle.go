@@ -56,11 +56,16 @@ type Record struct {
 	Group        string           `json:"group,omitempty"`
 	JumpID       string           `json:"jumpID,omitempty"`
 	ProxyCommand string           `json:"proxyCommand,omitempty"`
-	// Protocol is "" or "ssh" for a full login, "sftp" for SFTP only.
+	// Protocol is "" or "ssh" for a full login, "sftp" for SFTP only, "rdp"
+	// for Remote Desktop and "container" for a container.
 	// Empty is what a server saved before the field existed carries.
 	Protocol store.Protocol `json:"protocol,omitempty"`
 	// Domain is the Windows domain of an RDP login. Not a secret.
 	Domain string `json:"domain,omitempty"`
+	// Container and ContainerKind name a container server's container and
+	// its runtime (Protocol "container"), as Host names a server's address.
+	Container     string `json:"container,omitempty"`
+	ContainerKind string `json:"containerKind,omitempty"`
 	// Notes is the user's own text about the server.
 	Notes     string `json:"notes,omitempty"`
 	UpdatedAt string `json:"updatedAt,omitempty"`
@@ -125,6 +130,7 @@ func RecordOf(s store.Server) Record {
 		Group: s.Group, JumpID: s.JumpID, ProxyCommand: s.ProxyCommand,
 		Protocol:  s.Protocol,
 		Domain:    s.Domain,
+		Container: s.Container, ContainerKind: s.ContainerKind,
 		Notes:     s.Notes,
 		UpdatedAt: s.UpdatedAt, Version: s.Version,
 	}

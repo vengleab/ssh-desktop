@@ -674,6 +674,10 @@ export function LaunchRDP(arg1) {
   return window['go']['app']['App']['LaunchRDP'](arg1);
 }
 
+export function ListContainers(arg1) {
+  return window['go']['app']['App']['ListContainers'](arg1);
+}
+
 export function ListServers() {
   return window['go']['app']['App']['ListServers']();
 }

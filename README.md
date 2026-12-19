@@ -48,6 +48,7 @@ Nothing to install on the server.
 - [Files](FEATURES.md#files): Finder-style SFTP, drag and drop, copy between servers, search names and contents on the server, hold a file for a ring of actions
 - [SFTP-only servers](FEATURES.md#sftp-only): a hosting account that allows only SFTP connects the same way, and opens Files with no shell
 - [Remote Desktop](FEATURES.md#remote-desktop): an RDP server opens the computer's own client, with the password kept in the keychain
+- [Containers and Docker sandboxes](FEATURES.md#containers-and-docker-sandboxes): open a running container, a `docker sandbox` or an `sbx` sandbox as a server, over `docker exec`, no SSH needed
 - [Editor](FEATURES.md#editor): CodeMirror with atomic saves, backups and options
 - [Logs](FEATURES.md#logs): journal, files and containers, live, and search their whole history on the server
 - [Monitor](FEATURES.md#monitor): CPU, memory, disks, network, GPUs (NVIDIA, AMD, Intel), processes, on Linux and Windows servers, and this computer's own until a server is connected
@@ -122,6 +123,7 @@ sudo apt install ./Davish-…-linux-amd64.deb   # Debian, Ubuntu (download the .
 | Everything | OpenSSH server with the SFTP subsystem |
 | SFTP only | the SFTP subsystem, and no shell (`ForceCommand internal-sftp` is enough) |
 | Remote Desktop | a Windows host with Remote Desktop turned on; Davish opens `mstsc` or FreeRDP on this computer |
+| Container | `docker` (or `sbx`) on this computer and a running container with `/bin/sh`; no SSH server |
 | Services, Logs (journal) | systemd; to read system logs, a user in the `adm` or `systemd-journal` group |
 | Docker | the `docker` CLI; a user in the `docker` group (Davish offers the install command when it is missing) |
 | Ollama | SSH port forwarding allowed (`AllowTcpForwarding`, the default) |

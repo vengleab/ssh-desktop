@@ -86,3 +86,28 @@ func TestPlain(t *testing.T) {
 		}
 	}
 }
+
+func TestScriptContainer(t *testing.T) {
+	targets := Targets([]store.Server{
+		{ID: "c", Name: "app", Host: "web-1", Container: "web-1", ContainerKind: "docker"},
+		{ID: "s", Name: "box", User: "agent", Host: "claude-box", Container: "claude-box", ContainerKind: "sandbox"},
+		{ID: "x", Name: "sbx", Host: "x", Container: "x", ContainerKind: "sbx"},
+	})
+	entries := []Entry{
+		{ID: 1, ServerID: "c", App: "files", Command: "rm -f /tmp/a"},
+		{ID: 2, ServerID: "s", App: "files", Command: "rm -f /tmp/b"},
+		{ID: 3, ServerID: "x", App: "files", Command: "rm -f /tmp/c"},
+	}
+	got := Script(entries, targets, ScriptOptions{Now: time.Unix(0, 0)})
+	for _, want := range []string{
+		"# --- app (docker:web-1) ---",
+		"docker exec -it web-1 sh -c 'rm -f /tmp/a'\n",
+		"# --- box (agent@sandbox:claude-box) ---",
+		"docker sandbox exec -it -u agent claude-box sh -c 'rm -f /tmp/b'\n",
+		"sbx exec -it x sh -c 'rm -f /tmp/c'\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("script lacks %q:\n%s", want, got)
+		}
+	}
+}

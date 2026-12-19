@@ -2104,6 +2104,9 @@ const pt = {
     protocolSFTPHint: 'Só Arquivos, sem shell. Para contas que só permitem SFTP.',
     protocolRDP: 'RDP',
     protocolRDPHint: 'Abre a Área de trabalho remota deste computador. O Davish não abre um shell.',
+    protocolContainer: 'Contêiner',
+    protocolContainerHint:
+      'Terminal, arquivos e os demais apps em um contêiner deste computador, via docker exec. Sem SSH.',
     domain: 'Domínio',
     domainHint: 'Opcional. Não é a senha.',
     passwordWindows: 'No Windows também fica no Gestor de Credenciais, fora do bloqueio do Davish.',
@@ -2159,6 +2162,20 @@ const pt = {
     proxy: 'Avançado: chegar a este servidor por um comando (ProxyCommand)',
     proxyHint:
       'Um comando de shell cujo stdin e stdout levam a conexão, como o ProxyCommand do ssh, para servidores atrás de um relay como o websocat. Os tokens %h, %p e %r viram o host, a porta e o usuário.',
+    addContainerTitle: 'Adicionar um contêiner',
+    runtime: 'Ambiente',
+    runtimeDocker: 'Contêiner',
+    runtimeSandbox: 'Docker sandbox',
+    runtimeSbx: 'Sandbox sbx',
+    container: 'Contêiner',
+    containerPlaceholder: 'nome ou ID, por ex. web-1',
+    containerLoading: 'Buscando contêineres em execução…',
+    containerNone: 'Nenhum contêiner em execução.',
+    containerHint:
+      'Neste computador, ou onde o seu contexto do docker apontar. O Davish executa tudo nele com docker exec (docker sandbox exec, sbx exec): sem servidor SSH e sem instalar nada dentro.',
+    containerUser: 'Usuário (opcional)',
+    containerUserPlaceholder: 'o usuário do próprio contêiner',
+    containerUserHint: 'Um nome de usuário ou uid[:gid] para executar, como docker exec --user.',
     save: 'Salvar e conectar',
     cancel: 'Cancelar',
     delete: 'Excluir servidor',
@@ -4646,6 +4663,8 @@ const pt = {
       'A frase secreta salva não abre esta chave privada. Edite o servidor e digite-a de novo.',
     CONN_NOT_CONNECTED: 'O servidor não está conectado.',
     CONN_CONTROL_SOCKET: 'Não foi possível usar o socket de controle.',
+    CONN_CONTAINER:
+      'Não foi possível acessar o contêiner. Verifique se o Docker (ou o sbx) está instalado e em execução e se o contêiner foi iniciado.',
     SFTP_UNAVAILABLE:
       'O servidor está conectado, mas não iniciou o SFTP, que o Davish usa para ler e gravar arquivos. Ative o SFTP no servidor SSH dele (num NAS QNAP: Painel de Controle → Serviços de Rede e Arquivos → Telnet / SSH → Ativar SFTP).',
     SFTP_ONLY: 'Somente SFTP: o Davish não executa comandos neste servidor.',

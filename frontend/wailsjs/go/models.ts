@@ -228,6 +228,8 @@ export namespace app {
 	    proxyCommand?: string;
 	    proxyTrust?: string;
 	    controlPath?: string;
+	    container?: string;
+	    containerKind?: string;
 	    distro?: string;
 	    updatedAt?: string;
 	    version?: number;
@@ -258,6 +260,8 @@ export namespace app {
 	        this.proxyCommand = source["proxyCommand"];
 	        this.proxyTrust = source["proxyTrust"];
 	        this.controlPath = source["controlPath"];
+	        this.container = source["container"];
+	        this.containerKind = source["containerKind"];
 	        this.distro = source["distro"];
 	        this.updatedAt = source["updatedAt"];
 	        this.version = source["version"];
@@ -284,6 +288,8 @@ export namespace app {
 	    proxyCommand?: string;
 	    proxyTrust?: string;
 	    controlPath?: string;
+	    container?: string;
+	    containerKind?: string;
 	    distro?: string;
 	    updatedAt?: string;
 	    version?: number;
@@ -314,6 +320,8 @@ export namespace app {
 	        this.proxyCommand = source["proxyCommand"];
 	        this.proxyTrust = source["proxyTrust"];
 	        this.controlPath = source["controlPath"];
+	        this.container = source["container"];
+	        this.containerKind = source["containerKind"];
 	        this.distro = source["distro"];
 	        this.updatedAt = source["updatedAt"];
 	        this.version = source["version"];
@@ -659,6 +667,27 @@ export namespace conn {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.command = source["command"];
 	        this.hash = source["hash"];
+	    }
+	}
+
+}
+
+export namespace container {
+	
+	export class Info {
+	    name: string;
+	    image?: string;
+	    status?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Info(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.image = source["image"];
+	        this.status = source["status"];
 	    }
 	}
 

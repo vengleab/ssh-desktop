@@ -306,6 +306,8 @@
         controlPath: server.controlPath ?? '',
         protocol: server.protocol === 'sftp' || server.protocol === 'rdp' ? server.protocol : 'ssh',
         domain: server.domain ?? '',
+        container: '',
+        containerKind: 'docker',
         password: '',
         passphrase: pass,
       })
@@ -399,6 +401,7 @@
           server?.auth === 'key' &&
           server.keyPath === current.key.path}
         {connected}
+        sshLogin={server?.protocol !== 'container'}
         onremove={(k) => void remove(k)}
         ongittest={(k, h) => void gitTest(k, h)}
         onpush={(k) => void push(k)}

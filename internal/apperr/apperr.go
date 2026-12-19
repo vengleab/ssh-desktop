@@ -56,7 +56,11 @@ const (
 	ConnLoginCheckTimeout Code = "CONN_LOGIN_CHECK_TIMEOUT"
 	// ConnProxyUnconfirmed: the server reaches its host through a command
 	// that runs on this computer and the user has not confirmed it (ADR 0031).
-	ConnProxyUnconfirmed  Code = "CONN_PROXY_UNCONFIRMED"
+	ConnProxyUnconfirmed Code = "CONN_PROXY_UNCONFIRMED"
+	// ConnContainer: a container server could not be reached: docker (or
+	// sbx) is not installed, its daemon is down, or the container is not
+	// running.
+	ConnContainer         Code = "CONN_CONTAINER"
 	TermClosed            Code = "TERM_CLOSED"
 	FSPermissionDenied    Code = "FS_PERMISSION_DENIED"
 	FSExists              Code = "FS_EXISTS"

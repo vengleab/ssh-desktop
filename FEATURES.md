@@ -16,6 +16,12 @@ A server can be saved as **SFTP only** instead of a full SSH login. Davish still
 
 Opening it lands in Files. Upload, download, rename, delete of a file or an empty folder, and the Editor and Viewer all go through SFTP. A folder that still has something in it is not deleted: that would walk names that could be swapped for links. Terminal, services, Docker and the other apps are not offered (Launchpad shows them greyed out), and so are the Files actions that need a command: search across the tree, compress, and anything with sudo. A server saved before this choice existed, and anything imported from PuTTY, Tabby or `~/.ssh/config`, stays a full SSH login.
 
+## Containers and Docker sandboxes
+
+A server can also be a **Container**. In the server dialog choose **Connection → Container**, then the runtime (**Container** for `docker exec`, **Docker sandbox** for `docker sandbox exec`, **sbx sandbox** for `sbx exec`) and the container's name or ID; clicking the field lists the ones running. Leave the user empty for the container's own, or give a name or `uid[:gid]` as `docker exec --user` takes. The container runs on this computer, or wherever your docker context or `DOCKER_HOST` points.
+
+There is no SSH server, port or key: Davish runs every command, terminal and file operation with the runtime's exec command, through the container's `/bin/sh`, as the user's login shell from `/etc/passwd` and starting in their home folder, as an SSH login would. Every app is offered, as for an SSH server. Files go through the container's own `sftp-server` when it has one, and otherwise through `cat`, `stat`, `mv` and friends, so a slim image works too; Davish installs nothing in it. Ports & tunnels and Browser reach the container's own ports with `socat`, `nc` or bash, whichever it has. A command still running when its window closes is ended inside the container, which `docker exec` does not do by itself. If the container stops, the connection reconnects once it is running again. The Command log exports a container's commands as `docker exec -it … sh -c` lines.
+
 ## Terminal
 
 xterm.js with tabs, copy/paste, GPU rendering, and an optional powerline prompt injected into bash at login, with nothing written on the server.

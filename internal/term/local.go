@@ -7,19 +7,11 @@ import (
 
 	"davish/internal/apperr"
 	"davish/internal/events"
+	"davish/internal/localpty"
 )
 
-// localProc is a shell running on a PTY on this computer (ADR 0034):
-// creack/pty on macOS and Linux, ConPTY on Windows.
-type localProc interface {
-	io.Reader // the shell's output, until it ends
-	io.Writer // keys and pasted text
-	resize(cols, rows int) error
-	// close hangs up the terminal; the shell ends and output stops.
-	close()
-	// wait returns the exit code once the shell has ended (-1 if unknown).
-	wait() int
-}
+// localProc is a shell running on a PTY on this computer (ADR 0034).
+type localProc = localpty.Proc
 
 // localControl adapts a localProc to control. close runs once: the
 // frontend's Close and shutdown's CloseAll can both reach the same shell.
@@ -28,9 +20,9 @@ type localControl struct {
 	once *sync.Once
 }
 
-func (c localControl) resize(cols, rows int) error { return c.p.resize(cols, rows) }
-func (c localControl) hangup()                     { c.once.Do(c.p.close) }
-func (c localControl) kill()                       { c.once.Do(c.p.close) }
+func (c localControl) resize(cols, rows int) error { return c.p.Resize(cols, rows) }
+func (c localControl) hangup()                     { c.once.Do(c.p.Close) }
+func (c localControl) kill()                       { c.once.Do(c.p.Close) }
 
 // nopCloser lets a localProc stand as a session's stdin; the PTY is closed
 // through control, never through stdin.
@@ -74,14 +66,14 @@ func (s *Service) openLocal(cols, rows int, name string, args, env []string) (st
 	if err != nil {
 		dir = ""
 	}
-	p, err := startLocal(name, args, dir, env, cols, rows)
+	p, err := localpty.Start(name, args, dir, env, cols, rows)
 	if err != nil {
 		s.log.Warn("local terminal failed", "err", err)
 		return "", apperr.Wrap(apperr.Internal, "cannot start a shell on this computer", err)
 	}
 	id, err := newID()
 	if err != nil {
-		p.close()
+		p.Close()
 		return "", err
 	}
 	s.mu.Lock()
@@ -92,7 +84,7 @@ func (s *Service) openLocal(cols, rows int, name string, args, env []string) (st
 	go func() {
 		defer s.wg.Done()
 		s.pump(id, p)
-		code := p.wait()
+		code := p.Wait()
 		s.mu.Lock()
 		sess := s.sessions[id]
 		delete(s.sessions, id)

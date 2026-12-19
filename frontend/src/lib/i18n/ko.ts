@@ -2060,6 +2060,9 @@ const ko = {
     protocolSFTPHint: '파일만, 셸은 열지 않습니다. SFTP만 허용하는 계정용입니다.',
     protocolRDP: 'RDP',
     protocolRDPHint: '이 컴퓨터의 원격 데스크톱을 엽니다. Davish는 셸을 열지 않습니다.',
+    protocolContainer: '컨테이너',
+    protocolContainerHint:
+      'docker exec로 이 컴퓨터의 컨테이너에서 터미널, 파일과 다른 앱을 씁니다. SSH가 필요 없습니다.',
     domain: '도메인',
     domainHint: '선택 사항. 비밀번호가 아닙니다.',
     passwordWindows: 'Windows에서는 자격 증명 관리자에도 남으며, Davish 잠금 밖에 있습니다.',
@@ -2114,6 +2117,20 @@ const ko = {
     proxy: '고급: 명령을 거쳐 이 서버에 연결 (ProxyCommand)',
     proxyHint:
       'ssh의 ProxyCommand처럼 표준 입출력으로 연결을 주고받는 셸 명령입니다. websocat 같은 중계를 거쳐야 하는 서버에 사용합니다. %h, %p, %r은 호스트, 포트, 사용자로 바뀝니다.',
+    addContainerTitle: '컨테이너 추가',
+    runtime: '런타임',
+    runtimeDocker: '컨테이너',
+    runtimeSandbox: 'Docker 샌드박스',
+    runtimeSbx: 'sbx 샌드박스',
+    container: '컨테이너',
+    containerPlaceholder: '이름 또는 ID, 예: web-1',
+    containerLoading: '실행 중인 컨테이너를 확인하는 중…',
+    containerNone: '실행 중인 컨테이너가 없습니다.',
+    containerHint:
+      '이 컴퓨터, 또는 docker 컨텍스트가 가리키는 곳에 있습니다. Davish는 docker exec(docker sandbox exec, sbx exec)로 그 안에서 모든 것을 실행합니다. SSH 서버가 필요 없고 안에 아무것도 설치하지 않습니다.',
+    containerUser: '사용자 (선택)',
+    containerUserPlaceholder: '컨테이너 기본 사용자',
+    containerUserHint: 'docker exec --user처럼 실행할 사용자 이름 또는 uid[:gid].',
     save: '저장 후 연결',
     cancel: '취소',
     delete: '서버 삭제',
@@ -4528,6 +4545,8 @@ const ko = {
       '저장한 암호문구로 이 개인 키를 열 수 없습니다. 서버를 편집해 다시 입력하세요.',
     CONN_NOT_CONNECTED: '서버가 연결되어 있지 않습니다.',
     CONN_CONTROL_SOCKET: '컨트롤 소켓을 사용할 수 없습니다.',
+    CONN_CONTAINER:
+      '컨테이너에 연결할 수 없습니다. Docker(또는 sbx)가 설치되어 실행 중이고 컨테이너가 시작되었는지 확인하세요.',
     SFTP_UNAVAILABLE:
       '서버는 연결되었지만 SFTP를 시작하지 않았습니다. Davish는 파일을 읽고 쓸 때 SFTP를 사용합니다. 서버의 SSH 설정에서 SFTP를 켜세요(QNAP NAS: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
     SFTP_ONLY: 'SFTP만: Davish는 이 서버에서 명령을 실행하지 않습니다.',
