@@ -21,11 +21,13 @@ export type AppId =
   | 'security'
   | 'browser'
   | 'editor'
+  | 'viewer'
   | 'settings'
   | 'transfers'
   | 'audit'
   | 'deploy'
   | 'database'
+  | 'ollama'
   | 'servers'
   | 'snippets'
   | 'widgets'
@@ -54,4 +56,14 @@ export interface AppDef {
    * tools (Linux or macOS); a server whose OS is not known yet gets every app.
    */
   platforms?: Platform[]
+  /**
+   * True when the app works on an SFTP-only server: it uses SFTP, or it
+   * never talks to the server. Left out, the app needs a shell.
+   */
+  sftp?: boolean
+  /**
+   * True when the app is local and can show while a Remote Desktop server
+   * is selected. Left out, the app needs SSH, which an RDP server does not open.
+   */
+  rdp?: boolean
 }

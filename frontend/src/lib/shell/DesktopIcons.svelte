@@ -70,7 +70,16 @@
       if (target.kind !== item.kind) shortcuts.setKind(id, item.path, target.kind)
       if (target.kind === 'folder') openFilesAt(id, item.path)
       else if (target.kind === 'file') openFileInEditor(id, item.path)
-      else if (needsConfirm(item, target)) dialog = { item, target, serverID: id }
+      else if (servers.sftpOnly(id)) {
+        notifications.add({
+          id: `shortcut-sftp-${item.path}`,
+          level: 'info',
+          title: s.openFailed,
+          body: t.errors.SFTP_ONLY,
+          serverID: id,
+          at: Date.now(),
+        })
+      } else if (needsConfirm(item, target)) dialog = { item, target, serverID: id }
       else await run(item, target, id)
     } catch (e) {
       if (toUserError(e).code === 'NOT_FOUND') missing = item
@@ -178,6 +187,8 @@
     press = null
   }
 
+  // A key the icon acts on stops here: Delete removes the shortcut, never
+  // the focused Files window's selection.
   function onKeyDown(ev: KeyboardEvent, item: Shortcut) {
     if (ev.key === 'Enter') {
       ev.preventDefault()
@@ -193,7 +204,8 @@
       const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
       selected = item.path
       menu = { item, x: r.right, y: r.top }
-    }
+    } else return
+    ev.stopPropagation()
   }
 
   function onContextMenu(ev: MouseEvent, item: Shortcut) {
@@ -402,6 +414,25 @@
     font-weight: 500;
     line-height: 1.25;
     text-align: center;
+  }
+
+  /*
+   * Over a picture the label follows the picture, not the theme, as the menu
+   * bar does: light text on a dark picture, dark text on a bright one, each
+   * with a soft halo so a busy patch under one icon stays legible.
+   */
+  :global(:root[data-desk-tone='dark']) .name {
+    color: #f4f6fa;
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.7),
+      0 0 6px rgba(0, 0, 0, 0.45);
+  }
+
+  :global(:root[data-desk-tone='light']) .name {
+    color: #15161a;
+    text-shadow:
+      0 0 2px rgba(255, 255, 255, 0.8),
+      0 0 6px rgba(255, 255, 255, 0.5);
   }
 
   .stop {

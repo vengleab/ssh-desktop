@@ -39,8 +39,11 @@ const ko = {
     ],
     add: 'SSH로 서버 추가…',
     import: '또는 ~/.ssh/config, Ansible에서 가져오기',
-    foot: (mod: string) =>
-      `서버는 원하는 만큼 추가할 수 있으며, 서버마다 워크스페이스가 하나씩 생깁니다(${mod}1…${mod}9). ${mod}K로 Spotlight를 열어 앱, 서비스, 컨테이너, 폴더를 찾으세요.`,
+    foot: (servers: string, spotlight: string) =>
+      `서버는 원하는 만큼 추가할 수 있으며, 서버마다 워크스페이스가 하나씩 생깁니다${servers && `(${servers})`}. ` +
+      (spotlight
+        ? `${spotlight} 키로 Spotlight를 열어 앱, 서비스, 컨테이너, 폴더를 찾으세요.`
+        : 'Spotlight에서 앱, 서비스, 컨테이너, 폴더를 찾으세요.'),
   },
   widgets: {
     disk: {
@@ -135,6 +138,8 @@ const ko = {
   },
   common: {
     resizeSplit: '드래그해서 목록 크기 조절',
+    resizeSidebar: '드래그해 사이드바 너비 조절',
+    resizeColumn: (c: string) => `드래그하여 ${c} 너비 조절`,
     cancel: '취소',
     refresh: '새로 고침',
     needsRoot: '이 작업은 서버의 root 권한이 필요합니다.',
@@ -158,6 +163,7 @@ const ko = {
     check: '다시 확인',
   },
   apps: {
+    ollama: 'Ollama',
     database: '데이터베이스',
     deploy: '앱 배포',
     terminal: '터미널',
@@ -167,6 +173,7 @@ const ko = {
     docker: 'Docker',
     logs: '로그',
     editor: '편집기',
+    viewer: '뷰어',
     settings: '설정',
     transfers: '전송',
     audit: '명령 기록',
@@ -194,6 +201,9 @@ const ko = {
     badAddress: '서버의 localhost:<포트>만 http로 열 수 있습니다.',
     offline: '서버가 연결되지 않았습니다',
     offlineHint: '브라우저는 서버의 SSH 연결을 사용합니다.',
+    outside: '브라우저에서 열었습니다',
+    outsideHint: 'Linux에서는 이 컴퓨터의 같은 프록시를 거쳐 기본 브라우저에서 페이지가 열립니다.',
+    openAgain: '다시 열기',
   },
   security: {
     offline: '서버가 연결되지 않았습니다',
@@ -284,6 +294,7 @@ const ko = {
     needsRoot: '상태를 보려면 root 권한이 필요합니다.',
     active: '켜짐',
     inactive: '꺼짐',
+    jailBanned: (n: number) => `${n}개 차단됨`,
     jailActive: (n: number) => `sshd jail 실행 중, IP ${n}개 차단됨`,
     firewallHint:
       'sudo에 비밀번호가 필요 없으면 차단, 차단 해제, ban, unban은 명령을 확인하는 즉시 실행됩니다. 필요하면 비밀번호를 입력할 수 있도록 터미널에 명령을 입력합니다. ufw 켜기와 비밀번호 로그인 끄기는 항상 터미널에서 진행합니다.',
@@ -337,6 +348,8 @@ const ko = {
         ban: (ip: string) => `${ip} 주소를 ban할까요?`,
         unban: (ip: string) => `${ip} 주소를 unban할까요?`,
       },
+      unbanJail: (jail: string) =>
+        `fail2ban이 ${jail} jail에서 이 주소의 차단을 해제합니다. Davish가 실행할 명령:`,
       body: {
         block:
           'ufw가 이 주소의 모든 연결을 거부하며, 규칙은 맨 앞에 추가됩니다. Davish가 실행할 명령:',
@@ -589,6 +602,7 @@ const ko = {
     moved: (port: number) => `이 컴퓨터의 ${port}번 포트가 사용 중이어서 다른 포트를 사용합니다.`,
     conns: (n: number) => `연결 ${n}개`,
     openBrowser: '브라우저에서 열기',
+    publish: 'HTTPS로 도메인에 연결…',
     openInDavish: 'Davish에서 열기',
     copy: '주소 복사',
     copied: '복사됨',
@@ -746,8 +760,41 @@ const ko = {
     branchCurrent: '현재',
     branchRemote: '원격 저장소에 있음',
     install: (cmd: string) => `의존성 설치(${cmd})`,
-    installHint:
-      '저장소에서 명령이 입력된 터미널을 엽니다. 직접 Enter를 눌러 실행하고 출력을 확인하세요.',
+    actions: {
+      open: '푸시할 때…',
+      openHint: '푸시할 때마다 GitHub Actions에서 이 단계를 실행',
+      title: '푸시할 때 배포',
+      lead: '브랜치에 푸시할 때마다 GitHub Actions가 자기만 가진 키로 ssh를 통해 이 서버에서 같은 단계를 실행합니다. Davish는 어떤 비밀도 보관하지 않습니다.',
+      branch: '브랜치',
+      prepare: '준비',
+      again: '새 키 만들기',
+      sudo: 'sudo를 실행하는 단계가 있습니다. Actions에서는 아무도 비밀번호를 입력할 수 없습니다. 배포 사용자가 그 명령을 비밀번호 없이 sudo로 실행할 수 있게 하지 않으면 배포가 거기서 멈춥니다. Davish는 sudoers를 바꾸지 않습니다.',
+      keyTitle: '서버에 키 추가',
+      keyBody:
+        '이 명령은 restrict로 제한하고 저장소 이름을 붙인 키 한 줄을 배포 사용자의 authorized_keys에 추가합니다:',
+      addKey: '키 추가',
+      keyAdded: '키를 추가했습니다',
+      secretsTitle: (repo: string) => `이 비밀을 ${repo}에 붙여넣으세요`,
+      secretsOnce:
+        '한 번만 표시됩니다. 개인 키는 여기와, 붙여넣은 뒤의 GitHub에만 있습니다. 이 창을 닫으면 잊습니다.',
+      hidden: '(개인 키, 복사하세요)',
+      copy: '복사',
+      copied: '복사됨',
+      openSecrets: '저장소의 secrets 열기',
+      workflowTitle: '워크플로를 저장소에 쓰기',
+      replace: '기존 파일 바꾸기',
+      write: '파일 쓰기',
+      written: '썼습니다',
+      commitHint: 'Git 앱에서 커밋하고 푸시하세요. 다음 푸시부터 배포됩니다.',
+      removeTitle: 'Actions 배포 중지',
+      listKeys: 'Davish가 추가한 키 보기',
+      noKeys: '이 저장소에 Davish가 추가한 키가 없습니다.',
+      removed: '삭제했습니다. GitHub Actions는 더 이상 그 키로 로그인할 수 없습니다.',
+      removeBody: (n: number) =>
+        `authorized_keys에서 바로 이 ${n}줄이 삭제되고 다른 줄은 그대로입니다. GitHub Actions는 더 이상 이것으로 배포할 수 없습니다.`,
+      remove: (_n: number) => `삭제`,
+      close: '닫기',
+    },
     deploy: {
       open: '배포…',
       title: (repo: string) => `${repo} 배포`,
@@ -788,6 +835,7 @@ const ko = {
     },
     clone: {
       more: '더 보기',
+      button: 'Clone',
       title: {
         clone: '저장소 clone…',
         init: '새 저장소(git init)…',
@@ -943,6 +991,13 @@ const ko = {
     done: '완료했습니다.',
   },
   menubar: {
+    sync: {
+      failing: '동기화가 계속 실패합니다. 설정 → 계정을 여세요.',
+      locked: '동기화 잠금을 다시 해제해야 합니다. 설정 → 계정을 여세요.',
+      'signed-out': 'davish.app에서 로그아웃되었습니다. 설정 → 계정을 여세요.',
+      offline: '한동안 davish.app에 연결할 수 없습니다. 동기화가 알아서 다시 시도합니다.',
+      'needs-decision': '동기화가 삭제에 대한 결정을 기다립니다. 설정 → 계정을 여세요.',
+    },
     label: '기본 메뉴',
     local: '이 컴퓨터',
     localTitle: '이 컴퓨터의 수치입니다. 서버에 연결하면 그 서버의 수치가 표시됩니다.',
@@ -952,13 +1007,22 @@ const ko = {
     ram: 'RAM',
     disk: '디스크',
     network: '네트워크',
-    search: (key: string) => `검색(${key})`,
+    search: (key: string) => (key ? `검색(${key})` : '검색'),
     notifications: (n: number) => (n > 0 ? `알림: ${n}개` : '알림'),
     windowControls: '창',
     minimize: '최소화',
     maximize: '최대화',
     restore: '이전 크기로 복원',
     close: 'Davish 닫기',
+    mascot: {
+      states: {
+        idle: '유휴',
+        normal: '보통',
+        high: '높음',
+        overload: '과부하',
+      },
+      aria: (label: string, state: string, value: string) => `${label}: ${state}, ${value}`,
+    },
     stats: {
       names: {
         cpu: 'CPU',
@@ -997,6 +1061,8 @@ const ko = {
   menu: {
     addServer: '서버 추가…',
     importServers: '~/.ssh/config 또는 Ansible에서 가져오기…',
+    exportSetup: '설정을 암호화된 파일로 내보내기…',
+    importSetup: '암호화된 파일에서 설정 가져오기…',
     connect: (name: string) => `${name} 연결`,
     disconnect: (name: string) => `${name} 연결 끊기`,
     newTerminal: '새 터미널',
@@ -1013,6 +1079,9 @@ const ko = {
     snapLeft: '왼쪽에 배치',
     snapRight: '오른쪽에 배치',
     bringAll: '모두 앞으로 가져오기',
+    nextWindow: '다음 창',
+    previousWindow: '이전 창',
+    openWindows: '열린 창',
     closeAll: '이 서버의 창 모두 닫기',
     noWindows: '열린 창이 없습니다',
     tour: '빠른 둘러보기',
@@ -1020,6 +1089,64 @@ const ko = {
     appHelp: (app: string) => `${app} 도움말`,
     about: 'Davish 정보',
     changelog: '버전 및 변경 기록',
+  },
+  keyboard: {
+    labels: {
+      toggleConnection: '서버 연결 또는 연결 끊기',
+      go: (app: string) => `${app} 열기`,
+      selectServer: (n: number) => `${n}번 서버로 전환`,
+      newServerTab: '서버에서 새 탭',
+      copyToServer: '다른 서버로 복사',
+    },
+    search: '명령 검색',
+    byKeys: '키를 눌러 검색',
+    pressKeys: '키를 누르세요…',
+    noMatch: '찾은 명령이 없습니다',
+    global: '전역',
+    terminalNote:
+      '터미널에서 입력하는 동안에는 터미널 단축키만 작동하며, 다른 키는 셸로 전달됩니다.',
+    editorNote: '편집기에서는 편집기가 이 키를 직접 사용할 수도 있습니다.',
+    change: (command: string) => `${command} 명령의 키 변경`,
+    unbound: '키 없음',
+    record: '새 키를 누르세요…',
+    cancel: '취소',
+    remove: '제거',
+    alsoUsedBy: (command: string) =>
+      `${command} 명령도 이 키를 사용합니다. 여기에 유지하면 그 명령에서는 키가 빠집니다.`,
+    takesPlaceOf: (command: string, app: string) => `${app}에서는 ${command} 명령 대신 실행됩니다`,
+    givesWay: (command: string, app: string) =>
+      `${app}에서는 이 키가 대신 ${command} 명령을 실행합니다`,
+    changed: '변경됨',
+    reset: '기본값으로 재설정',
+    resetAll: '모두 재설정',
+    resetAllTitle: '모든 단축키를 재설정할까요?',
+    resetAllBody:
+      '모든 명령이 기본 키로 돌아가고 keybindings.json 파일이 비워집니다. 직접 작성한 항목도 지워집니다.',
+    show: 'keybindings.json 보기',
+    appOnly: 'Davish 앱에서만 사용할 수 있습니다',
+    syntax: (line: number, column: number) =>
+      `keybindings.json 파일의 ${line}행 ${column}열에 오류가 있습니다`,
+    syntaxHint:
+      "고칠 때까지 마지막으로 작동한 단축키가 그대로 유지되며 여기서 바꿀 수 없습니다. '모두 재설정'은 파일을 비웁니다.",
+    skipped: 'keybindings.json에서 건너뛴 항목',
+    entry: (n: number) => `${n}번 항목`,
+    reasons: {
+      unknownCommand: '이 컴퓨터의 Davish에는 없는 명령입니다',
+      badKey: 'Davish가 읽을 수 없는 키입니다',
+      platform: '단축키에는 Windows 키나 Super 키를 쓸 수 없습니다',
+      typing: isMac
+        ? '이 키는 글자를 입력합니다. ⌘ 또는 ⌃ 키를 함께 누르세요'
+        : '이 키는 글자를 입력합니다. Ctrl 또는 Alt 키를 함께 누르세요',
+      navigation: isMac
+        ? '이 키는 목록과 입력란에서 이동할 때 씁니다. ⌘, ⌃ 또는 ⌥ 키를 함께 누르세요'
+        : '이 키는 목록과 입력란에서 이동할 때 씁니다. Ctrl 또는 Alt 키를 함께 누르세요',
+      reserved: isMac
+        ? 'macOS나 텍스트 편집에서 이미 쓰는 키입니다'
+        : '시스템이나 텍스트 편집에서 이미 쓰는 키입니다',
+      shell: isMac
+        ? '터미널 안에서는 이 키가 셸로 전달됩니다. ⌘, ⌃ 또는 ⌥ 키를 함께 누르세요'
+        : '터미널 안에서는 이 키가 셸로 전달됩니다. Ctrl 또는 Alt 키를 함께 누르세요',
+    },
   },
   help: {
     button: '이 앱의 도움말',
@@ -1052,9 +1179,14 @@ const ko = {
         ],
         keys: [
           '; 다음 단축 이름: 자주 쓰는 명령 제안, ↑↓ 선택, Tab 또는 Enter로 입력',
-          `${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'}: 저장된 명령 삽입, ${isMac ? '⌘⇧K' : 'Ctrl+Shift+K'}: 선택 영역을 명령으로 저장`,
-          '⌘C / ⌘V: 복사, 붙여넣기',
-          'macOS 외에는 Ctrl+Shift+C / V 또는 오른쪽 클릭',
+          { command: 'terminal.insertSnippet' },
+          { command: 'terminal.saveSnippet' },
+          { command: 'terminal.newTab' },
+          { command: 'terminal.closeTab' },
+          { command: 'terminal.copy' },
+          { command: 'terminal.paste' },
+          isMac ? '⌘C / ⌘V: 복사, 붙여넣기' : '오른쪽 클릭: 복사, 붙여넣기',
+          `${isMac ? '⌥' : 'Shift'} + 드래그: 프로그램이 마우스를 쓰는 중에도 텍스트 선택 (tmux, vim, htop)`,
         ],
         runs: ['사용자의 로그인 셸(ssh와 동일)'],
       },
@@ -1075,11 +1207,11 @@ const ko = {
         ],
         keys: [
           'Enter: 열기',
-          '⌘⌫ / Delete: 삭제',
-          '⌘⌥S: 검색',
-          '⌘⌥L: 경로',
-          '⌘⌥P: 데스크톱에 추가',
-          '⌘⇧N: 새 폴더',
+          { command: 'files.delete' },
+          { command: 'files.copyToServer' },
+          { command: 'files.transfers' },
+          { command: 'files.addToDesktop' },
+          { command: 'files.newFolder' },
         ],
         runs: [
           '읽기와 쓰기는 SFTP',
@@ -1127,12 +1259,14 @@ const ko = {
           '이미지를 pull하거나 양식으로 새 컨테이너 실행(터미널에 입력)',
           'Compose: 템플릿으로 새 스택 만들기, 프로젝트별 up, pull, restart, down(터미널에 입력)',
           '새 네트워크나 볼륨 만들기, 컨테이너를 docker run 명령으로 복사',
+          'Podman이 있는 서버: Docker 앱이 Podman을 사용하고, 둘 다 있으면 Docker | Podman을 고를 수 있습니다',
         ],
         keys: [],
         runs: [
           'docker ps, stats, inspect, logs',
           'docker start/stop/restart(확인 후)',
           'docker 그룹에 없는 사용자를 docker 소켓이 거부하면 같은 명령을 sudo로 다시 실행하며, 필요하면 세션당 한 번 sudo 비밀번호를 묻습니다. 터미널에 입력하는 명령은 그대로 둡니다',
+          '서버에 docker와 podman 중 무엇이 있는지 확인(command -v), 한 번만, sudo 없이; Podman이면 같은 명령을 podman으로',
         ],
       },
       logs: {
@@ -1157,8 +1291,20 @@ const ko = {
           '서버에서 파일이 바뀌면 경고',
           '정확한 명령을 보여준 뒤 sudo로 root 권한 저장(소유자, 권한, 백업 유지). 터미널에서 sudoedit도 사용 가능',
         ],
-        keys: ['⌘S: 저장', '⌘F: 찾기'],
+        keys: [{ command: 'editor.save' }, { command: 'editor.find' }],
         runs: ['SFTP로 읽고, 임시 파일에 쓴 뒤 이름 변경'],
+      },
+      viewer: {
+        does: '서버의 사진을 보고 MP4 동영상을 내려받지 않고 재생합니다. 사진: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG. 동영상 재생 여부는 이 시스템의 디코더에 따라 다릅니다.',
+        actions: [
+          '파일 탐색기에서 사진이나 MP4 동영상을 더블클릭하면 열립니다',
+          '같은 폴더의 다른 사진과 동영상으로 넘겨 봅니다',
+          'Davish가 잠기면 일시 정지하고, 잠금 해제 후 같은 초에서 다시 시작합니다',
+        ],
+        keys: ['← →: 이전 / 다음 파일', 'Space: 재생 / 일시 정지'],
+        runs: [
+          '표시하는 동안 SFTP로 파일을 한 번에 최대 8 MB씩 읽습니다. 디스크에는 아무것도 쓰지 않습니다',
+        ],
       },
       servers: {
         does: '모든 서버를 한눈에 봅니다: 연결 여부, CPU, RAM, 디스크 /, 부하, 가동 시간, 네트워크, 최근 경고.',
@@ -1169,8 +1315,9 @@ const ko = {
           '수치가 담긴 카드, 또는 서버가 많을 때 쓰는 간단한 목록',
           '이 창에서 바로 서버 추가, 가져오기, 편집, 연결 끊기',
           '여러 서버에서 명령 실행: 서버마다 터미널 탭에서 실행하며 동시에 최대 4개입니다. 입력을 요구하는 탭은 앞으로 나옵니다. 모든 서버 이름과 정확한 명령을 확인받고, 서버가 3대 이상이거나 삭제 또는 중지하는 명령이면 개수를 입력해야 합니다. 패키지 업데이트는 서버별 패키지 관리자를 sudo -n으로 사용합니다',
+          '모두 연결: 표시된 서버 중 연결되지 않은 서버를 한 번에 4개씩, 중지 가능; 새 호스트 키, 확인할 프록시 명령, 저장되지 않은 비밀번호는 묻지 않고 목록으로 보여 줍니다',
         ],
-        keys: ['⌘O(Ctrl+O): 모든 서버 열기'],
+        keys: [{ command: 'global.allServers' }],
         runs: [
           '지도: 해당 서버의 nginx 사이트, 수신 포트, 컨테이너, 디스크를 열 때 읽습니다(읽기 전용)',
           '창이 열려 있는 동안 연결된 서버마다 모니터와 같은 방식으로 /proc 읽기',
@@ -1183,7 +1330,7 @@ const ko = {
           '단축 이름: 터미널에서 ;이름 입력, 목록에서 고른 뒤 Tab으로 명령 입력',
           '태그로 필터링; 명령의 {{이름}}은 입력 전에 값을 묻습니다',
           '명령을 실행하지 않고 터미널에 입력',
-          'Spotlight(⌘K)에서 저장한 명령 찾기',
+          'Spotlight에서 저장한 명령 찾기',
           '명령 기록의 명령 저장',
         ],
         keys: [],
@@ -1228,6 +1375,22 @@ const ko = {
         ],
         keys: [],
         runs: [],
+      },
+      ollama: {
+        does: '서버의 Ollama 모델(컨테이너 안 또는 서버 자체)과 모델을 시험해 볼 플레이그라운드.',
+        actions: [
+          '컨테이너(게시한 포트)와 서버에서 Ollama 찾기, 다른 인스턴스는 포트로 추가',
+          '크기, 파라미터, 양자화, 메모리 적재 여부가 보이는 모델 목록',
+          '이름으로 모델 받기와 진행률, 창을 닫아도 계속됨',
+          '요청을 확인한 뒤 모델 업데이트 또는 삭제',
+          '플레이그라운드: 모델과 채팅, 답변이 오는 대로 표시',
+        ],
+        keys: [],
+        runs: [
+          '찾기: ps, ollama 프로세스의 cgroup과 환경 변수, systemctl show ollama, command -v docker',
+          '찾기: docker ps -q와 docker inspect, docker 소켓이 거부하면 sudo로',
+          '그 밖: SSH 연결을 통한 Ollama API HTTP 요청, 받기와 삭제는 curl 명령으로 명령 기록에 남음',
+        ],
       },
       database: {
         does: 'MariaDB/MySQL, PostgreSQL, MongoDB 데이터베이스와 크기, 그리고 추가한 SQLite 파일을 관리합니다.',
@@ -1279,7 +1442,7 @@ const ko = {
         does: '사이트, server 블록, upstream을 관리합니다. 사이트 활성화/비활성화, 다시 불러오기 전 설정 검사, TLS 인증서 만료일을 지원합니다.',
         actions: [
           '서버에 nginx가 없으면 서버의 Linux에 맞는 설치 명령을 터미널에 입력',
-          'nginx가 Docker 컨테이너에서 실행 중이면 그 사실을 알리고 설치 명령 대신 Docker에서 컨테이너를 열기',
+          'Docker나 Podman 컨테이너의 nginx: 사이트를 보여 주고 컨테이너 안에서 테스트와 리로드; 서버에서 마운트한 파일은 편집기에서 열고 나머지는 읽기 전용',
           '사이트 활성화/비활성화',
           '설정 검사(nginx -t)',
           '사이트와 그 사이트만 쓰는 인증서 삭제',
@@ -1291,6 +1454,7 @@ const ko = {
         runs: [
           'nginx -T, nginx -t',
           'docker ps -a: /etc/nginx가 없는 서버에서만, nginx 컨테이너를 찾기 위해',
+          '컨테이너의 nginx: 읽을 때 docker inspect와 docker cp <container>:/etc/nginx -, docker exec <container> nginx -t, 테스트를 통과하면 nginx -s reload(확인 후); Docker 앱이 Podman을 쓰면 podman',
           'systemctl reload nginx(확인 후)',
           '새 사이트: printf | tee, ln -s, nginx -t, reload. 검사에 실패하면 다시 비활성화(확인 후)',
           '인증서 만료일은 openssl x509로 읽기',
@@ -1323,7 +1487,7 @@ const ko = {
           'localhost:<다른 포트>로의 리디렉션도 서버 안에서 처리',
           '로그인 쿠키는 Davish가 보관하며 페이지의 JS는 읽을 수 없음',
         ],
-        keys: ['⌘R: 새로 고침'],
+        keys: [{ command: 'global.refresh' }],
         runs: ['SSH의 direct-tcpip 사용, 명령 없음'],
       },
       security: {
@@ -1394,7 +1558,10 @@ const ko = {
           '배포를 열 때 package.json, pm2 jlist, systemctl show, docker ps 읽기(읽기 전용)',
         ],
       },
-    } as Record<string, { does: string; actions: string[]; keys: string[]; runs: string[] }>,
+    } as Record<
+      string,
+      { does: string; actions: string[]; keys: (string | { command: string })[]; runs: string[] }
+    >,
   },
   tour: {
     skip: '건너뛰기',
@@ -1404,7 +1571,10 @@ const ko = {
     steps: [
       {
         title: '서버 선택',
-        body: `서버마다 별도의 워크스페이스가 있습니다. 여기서 또는 ${isMac ? '⌘1…⌘9' : 'Ctrl+1…Ctrl+9'} 키로 서버를 전환하세요.`,
+        body: (servers: string) =>
+          servers
+            ? `서버마다 별도의 워크스페이스가 있습니다. 여기서 또는 ${servers} 키로 서버를 전환하세요.`
+            : '서버마다 별도의 워크스페이스가 있습니다. 여기서 서버를 전환하세요.',
       },
       {
         title: '지표',
@@ -1437,6 +1607,10 @@ const ko = {
     show: '보기',
     newer: (v: string, cur: string) => `Davish ${v} 버전이 나왔습니다(현재 ${cur}).`,
     upToDate: (cur: string) => `최신 버전(${cur})을 사용 중입니다.`,
+    move: (from: string, to: string) =>
+      `Davish가 ${to}(으)로 옮겨져 사용자 전용으로 설치되며, 이후로는 스스로 업데이트할 수 있습니다. 그다음 ${from}의 이전 사본이 제거되며 Windows가 한 번 권한을 묻습니다. 서버, 키, 설정은 그대로 유지됩니다.`,
+    readyMove: (v: string) =>
+      `Davish ${v}을(를) 내려받았습니다. 다시 시작하면 설치 프로그램이 실행되어 Davish를 옮기고 이전 사본 제거 권한을 Windows에 요청합니다.`,
     unsigned: '이 릴리스는 자동 업데이트용 서명이 없습니다. 릴리스 페이지를 열어 내려받으세요.',
     downloading: (pct: number) => `내려받고 서명을 확인하는 중… ${pct}%`,
     ready: (v: string) =>
@@ -1636,6 +1810,21 @@ const ko = {
       typeCount: (n: number) => `확인하려면 ${n} 값을 입력하세요:`,
       confirmRun: (n: number) => `${n}대에서 실행`,
     },
+    connectAll: {
+      button: (n: number) => `모두 연결 (${n})`,
+      done: (up: number, total: number) => `${total}개 중 ${up}개 연결됨`,
+      failed: (n: number) => `${n}개 실패`,
+      stopAt: (done: number, total: number) => `중지 · ${done}/${total}`,
+      needYou: (list: string) => `확인 필요: ${list}`,
+      showFailed: '실패한 서버 보기',
+      stopped: '중지됨',
+      reasons: {
+        secret: '비밀번호나 암호 문구를 저장해야 합니다',
+        hostKey: '확인할 새 호스트 키',
+        proxy: '확인할 프록시 명령',
+        passphrase: '키의 암호 문구가 맞지 않습니다',
+      },
+    },
     overview: {
       add: '추가',
       import: '가져오기',
@@ -1667,6 +1856,9 @@ const ko = {
       connect: '연결',
       switch: '이 서버로 전환',
       here: '현재 서버',
+      sftpOnly: 'SFTP',
+      rdp: 'RDP',
+      openRDP: '열기',
       hint: '측정값은 이 창이 열려 있는 동안에만 수집합니다. 경고는 알림에서 가져옵니다.',
     },
     map: {
@@ -1697,6 +1889,57 @@ const ko = {
       filter: '서버 필터',
     },
   },
+  portableDialog: {
+    exportTitle: '설정 내보내기',
+    importTitle: '설정 가져오기',
+    exportLead: '서버와 몇 가지 화면 설정을 암호문구로 봉인한 파일 하나에 저장합니다.',
+    contents: '절대 포함되지 않음: 비밀번호, 키 암호문구, 개인 키.',
+    passphrase: '암호문구',
+    passphraseConfirm: '암호문구 다시 입력',
+    passphraseHint: '8자 이상.',
+    mismatch: '두 암호문구가 다릅니다.',
+    lostWarning: 'Davish는 이 암호문구를 복구할 수 없습니다. 잃어버리면 파일을 열 수 없습니다.',
+    export: '내보내기…',
+    saved: (path: string) => `${path}에 저장했습니다`,
+    cancel: '취소',
+    close: '닫기',
+    importLead: '.davish 파일과 암호문구를 입력하세요. 확인하기 전에는 아무것도 바뀌지 않습니다.',
+    chooseFile: '파일 선택…',
+    noFile: '선택한 파일 없음',
+    chooseTitle: 'Davish 내보내기 파일 선택',
+    preview: '미리보기',
+    modeLabel: '서버가 이미 있을 때',
+    merge: '병합',
+    mergeHelp:
+      '없는 것을 추가하고, 파일의 사본이 더 새로울 때만 서버를 갱신합니다. 삭제는 없습니다.',
+    overwrite: '교체',
+    overwriteHelp: '서버 목록을 파일과 같게 맞춥니다. 파일에 없는 서버는 삭제됩니다.',
+    sections: {
+      add: '추가됨',
+      update: '갱신됨',
+      remove: '삭제됨',
+      keep: '이 컴퓨터 그대로 둠',
+      skip: '가져올 수 없음',
+      notes: '가져온 뒤 확인할 것',
+      same: '이미 동일',
+    },
+    removeWarn: '파일에 없습니다. 교체하면 저장된 비밀번호와 함께 이 컴퓨터에서 삭제됩니다:',
+    reasons: {
+      localNewer: '이 컴퓨터의 사본이 더 새롭습니다',
+      noStamp: '어느 사본이 더 새로운지 알 수 없습니다',
+      invalid: '올바른 서버가 아닙니다',
+      duplicate: '파일에 두 번 나옵니다',
+      deleted: '파일에서 삭제됨으로 표시되어 있습니다',
+      jumpLoop: '점프 순환, 점프 제거됨',
+      jumpMissing: '점프 서버 없음, 점프 제거됨',
+      proxyConfirm: '파일의 프록시 명령: 연결하기 전에 확인하세요',
+    },
+    settings: (n: number) => `화면 설정 ${n}개를 기록합니다`,
+    nothing: '가져올 것이 없습니다: 이 컴퓨터는 이미 파일과 같습니다.',
+    applyMerge: '가져오기',
+    applyOverwrite: '내 서버 교체',
+    done: (a: number, u: number, r: number) => `추가 ${a}, 갱신 ${u}, 삭제 ${r}.`,
+  },
   importDialog: {
     title: '서버 가져오기',
     lead: 'Davish는 이 파일을 읽기만 하며 절대 쓰지 않습니다. 와일드카드(*, ?)가 있는 항목과 Match 블록은 건너뜁니다.',
@@ -1704,6 +1947,9 @@ const ko = {
     empty: '~/.ssh/config에서 지정된 호스트를 찾지 못했습니다.',
     exists: '이미 추가됨',
     via: (jump: string) => `경유: ${jump}`,
+    knownHosts: 'known_hosts',
+    knownHostsLead:
+      'ssh가 접속한 적 있는 호스트(~/.ssh/known_hosts)가 그 뒤에 나오며, 내 사용자 이름만 쓰고 다른 설정은 없습니다. 해시된 항목은 읽을 수 없어 빠집니다.',
     proxy: '프록시 명령',
     selectAll: '모두 선택',
     submit: (n: number) => (n > 0 ? `서버 ${n}대 가져오기` : '가져오기'),
@@ -1712,6 +1958,63 @@ const ko = {
     source: '가져올 위치',
     tabSSH: '~/.ssh/config',
     tabAnsible: 'Ansible 인벤토리',
+    tabPutty: 'PuTTY',
+    puttyLead:
+      '이 컴퓨터의 PuTTY에 저장된 세션입니다. Davish는 읽기만 하며, PuTTY의 설정과 키는 그대로 둡니다.',
+    puttyNotes: {
+      proxy: '프록시는 가져오지 않습니다. 필요하면 서버 편집에서 점프 호스트를 설정하세요.',
+      tunnel: '포트 포워딩은 가져오지 않습니다. 포트에서 여세요.',
+      keyMissing: '지정된 키 파일이 없습니다. 서버 편집에서 다른 파일을 고르세요.',
+    },
+    puttySkips: {
+      protocol: 'SSH가 아님 (Telnet, 시리얼, raw 또는 rlogin)',
+      noHost: '호스트 이름 없음',
+    },
+    tabTabby: 'Tabby',
+    tabVoltius: 'Voltius',
+    tabbyLead:
+      'Tabby에 저장된 프로필입니다. Tabby의 그룹은 그룹이 됩니다. Davish는 파일을 읽기만 하며, Tabby가 저장한 비밀번호는 키체인에 그대로 남습니다.',
+    tabbyNotFound:
+      'Tabby의 config.yaml을 찾지 못했습니다. 직접 선택하세요(포터블 Tabby는 앱 옆의 data/에 둡니다).',
+    tabbyEmpty: '이 파일에 SSH 프로필이 없습니다.',
+    tabbyChooseTitle: 'Tabby의 config.yaml 선택',
+    tabFinalShell: 'FinalShell',
+    finalShellLead:
+      'FinalShell에 저장된 연결이며 폴더는 그룹이 됩니다. 읽기만 하며 비밀번호나 키는 읽지 않습니다.',
+    finalShellNotFound:
+      '찾지 못했습니다. FinalShell 데이터 폴더를 선택하세요(Windows에서는 설치 위치).',
+    finalShellEmpty: 'SSH 연결이 없습니다.',
+    finalShellChooseTitle: 'FinalShell 데이터 폴더 선택',
+    chooseFolder: '폴더 선택…',
+    voltiusLead:
+      'Voltius에서 내보낸 파일입니다(Settings → Import/Export → Export, JSON). 폴더는 그룹이 됩니다. 암호화하지 않은 내보내기에는 비밀번호와 키가 평문으로 들어 있습니다. 끝나면 삭제하거나 암호화해서 내보내세요.',
+    voltiusNoFile: '선택한 내보내기 파일이 없습니다',
+    voltiusChooseTitle: 'Voltius 내보내기 파일 선택',
+    voltiusEmpty: '이 내보내기에 SSH 연결이 없습니다.',
+    voltiusPassphrase: '이 내보내기는 암호화되어 있습니다. 암호문구:',
+    voltiusOpen: '열기',
+    voltiusPasswords: '비밀번호도 가져오기',
+    voltiusPasswordsHint:
+      '이 컴퓨터의 키체인에 저장되며, 이번 가져오기로 추가되는 서버에만 적용됩니다. 바꾸면 파일을 다시 읽습니다.',
+    passwordTag: '비밀번호',
+    appNotes: {
+      password: '비밀번호는 가져오지 않습니다. 연결할 때 물어봅니다.',
+      keyInApp: (app: string) =>
+        `키는 ${app}에 그대로 둡니다. Davish는 SSH 에이전트와 ~/.ssh의 키를 시도합니다.`,
+      keyMissing: '지정된 키 파일이 없습니다. 서버 편집에서 다른 파일을 고르세요.',
+      moreKeys: '첫 번째 키 파일만 사용합니다.',
+      proxy: '프록시는 가져오지 않습니다. 필요하면 서버 편집에서 점프 호스트를 설정하세요.',
+      tunnel: '포트 포워딩은 가져오지 않습니다. 포트에서 여세요.',
+      knock: '포트 노킹은 가져오지 않습니다.',
+      netbird: 'NetBird 로그인은 가져오지 않습니다.',
+      jumpMissing: '점프 호스트를 찾지 못했습니다. 서버 편집에서 설정하기 전에는 직접 연결합니다.',
+    },
+    appSkips: {
+      protocol: 'SSH가 아님',
+      noHost: '호스트 이름 없음',
+      badHost: (v: string) => `Davish에서 “${v}”을(를) 호스트 이름으로 쓸 수 없습니다`,
+      badUser: (v: string) => `Davish에서 “${v}”을(를) 사용자 이름으로 쓸 수 없습니다`,
+    },
     ansibleLead:
       'INI 형식의 인벤토리(예: /etc/ansible/hosts)입니다. Davish는 파일을 읽기만 합니다. 그룹은 선택을 돕는 용도이며 저장하지 않고, 파일 안의 비밀번호는 읽지 않습니다. 템플릿({{ }}), Vault 값, SSH가 아닌 연결을 쓰는 호스트는 건너뜁니다.',
     noFile: '선택한 인벤토리가 없습니다',
@@ -1735,10 +2038,36 @@ const ko = {
       sshArgs: (names: string) => `가져오지 않은 ssh 옵션: ${names}`,
     },
   },
+  savedLogins: {
+    title: '저장된 로그인',
+    none: '저장된 로그인이 없습니다. 서버 양식에서 저장하세요.',
+    remove: '삭제',
+    removeTitle: (name: string) => `“${name}”을(를) 삭제할까요?`,
+    removeBody:
+      '저장된 로그인과 그 비밀번호나 암호 문구만 삭제됩니다. 이것으로 채운 서버는 각자의 사본을 그대로 유지합니다.',
+    password: '비밀번호',
+    agent: 'SSH 에이전트',
+    secretSaved: '비밀 저장됨',
+  },
   serverDialog: {
     addTitle: 'SSH로 서버 추가',
     editTitle: '서버 편집',
     duplicateTitle: '서버 복제',
+    protocol: '연결',
+    protocolSSH: 'SSH',
+    protocolSSHHint: '터미널, 서비스, Docker와 다른 앱.',
+    protocolSFTP: 'SFTP만',
+    protocolSFTPHint: '파일만, 셸은 열지 않습니다. SFTP만 허용하는 계정용입니다.',
+    protocolRDP: 'RDP',
+    protocolRDPHint: '이 컴퓨터의 원격 데스크톱을 엽니다. Davish는 셸을 열지 않습니다.',
+    protocolContainer: '컨테이너',
+    protocolContainerHint:
+      'docker exec로 이 컴퓨터의 컨테이너에서 터미널, 파일과 다른 앱을 씁니다. SSH가 필요 없습니다.',
+    domain: '도메인',
+    domainHint: '선택 사항. 비밀번호가 아닙니다.',
+    passwordWindows: 'Windows에서는 자격 증명 관리자에도 남으며, Davish 잠금 밖에 있습니다.',
+    passwordLinux:
+      'Linux에서는 암호를 저장하세요. FreeRDP는 여기서 물을 수 없습니다. 첫 인증서는 기억하고, 나중에 다른 인증서는 거부합니다.',
     name: '표시 이름',
     namePlaceholder: '예: my-vps',
     host: '호스트',
@@ -1756,6 +2085,14 @@ const ko = {
     passphrase: '암호문구(키에 설정한 경우)',
     password: '비밀번호',
     secretSaved: '키체인에 저장되어 있습니다. 유지하려면 비워 두세요.',
+    savedLogin: '저장된 로그인',
+    savedLoginNone: '사용 안 함',
+    savedLoginHint:
+      '사용자와 키가 채워지고, 저장할 때 비밀번호나 암호 문구가 이 서버로 복사됩니다.',
+    keepLogin: '이 로그인을 다른 서버용으로 저장',
+    loginName: '로그인 이름',
+    keepLoginHint:
+      '비밀번호나 암호 문구는 시스템 키체인에 들어가며 파일에는 절대 저장되지 않습니다. 다음 서버를 추가할 때 이 양식에서 고르세요.',
     secretHint: '시스템 키체인에 보관하며 파일에는 쓰지 않습니다.',
     tag: '태그',
     tagNone: '없음',
@@ -1763,6 +2100,10 @@ const ko = {
     tagHint: '환경을 구분할 수 있도록 서버 이름 옆에 표시합니다. 아래 색상이 적용됩니다.',
     group: '그룹',
     groupPlaceholder: '예: my-amazing-app',
+    notes: '메모',
+    notesPlaceholder: '여기서 무엇이 돌아가는지, 누구를 위한 것인지, 배포 방법…',
+    notesHint:
+      'Markdown이며 이 컴퓨터와 README에 저장됩니다. 비밀번호는 넣지 마세요. 비밀번호는 위의 로그인에 둡니다.',
     groupHint: '그룹이 같은 서버는 모든 서버에서 함께 표시합니다.',
     color: '색상',
     colorNone: '색상 없음',
@@ -1777,9 +2118,6 @@ const ko = {
     proxyHint:
       'ssh의 ProxyCommand처럼 표준 입출력으로 연결을 주고받는 셸 명령입니다. websocat 같은 중계를 거쳐야 하는 서버에 사용합니다. %h, %p, %r은 호스트, 포트, 사용자로 바뀝니다.',
     addContainerTitle: '컨테이너 추가',
-    kind: '연결 대상',
-    kindSsh: 'SSH 서버',
-    kindContainer: 'Docker 컨테이너',
     runtime: '런타임',
     runtimeDocker: '컨테이너',
     runtimeSandbox: 'Docker 샌드박스',
@@ -1803,6 +2141,7 @@ const ko = {
     confirmDeleteButton: '삭제',
   },
   connError: {
+    viewNewKey: '새 키 보기…',
     title: (name: string) => `“${name}” 서버에 연결하지 못했습니다`,
     hint: '아래 상자에 문제 내용이 있습니다. 복사해서 버그 보고와 함께 보내세요. 비밀번호, 키, 호스트, 사용자 이름은 들어 있지 않습니다.',
     copy: '오류 복사',
@@ -1815,6 +2154,15 @@ const ko = {
     reconnect: '다시 연결',
     details: '자세히',
   },
+  loginCheck: {
+    title: '로그인 완료',
+    body: (name: string, host: string) =>
+      `${name}(${host})에서 Davish를 들여보내기 전에 로그인을 완료하라고 요청합니다. 링크를 열어 로그인하면 Davish가 자동으로 연결합니다. 최대 5분 동안 기다립니다.`,
+    hint: '이 링크는 서버가 보낸 것입니다. 로그인하기 전에 어디로 연결되는지 확인하세요.',
+    waiting: '브라우저에서 로그인을 마칠 때까지 기다리는 중…',
+    open: '링크 열기',
+    cancel: '취소',
+  },
   hostKey: {
     title: '새 서버 확인',
     body: (host: string) =>
@@ -1823,14 +2171,27 @@ const ko = {
     fingerprint: '지문',
     accept: '신뢰하고 연결',
     reject: '취소',
+    changed: {
+      title: (name: string) => `${name}의 호스트 키가 바뀌었습니다`,
+      warn: '서버가 방금 보낸 키가 Davish에 저장된 키와 다릅니다. 서버를 다시 설치했거나 키를 바꿨을 수도 있지만, 누군가 중간에서 연결을 엿보고 있을 수도 있습니다. 키가 바뀐 이유를 알고, 새 지문을 서버에 있는 지문과 직접 비교한 경우에만 교체하세요.',
+      check: '서버에서 이 명령은 비교할 실제 지문을 출력합니다:',
+      host: '서버',
+      remove: 'Davish의 known_hosts에서 삭제됨',
+      add: '서버가 보낸 새 키',
+      type: (host: string) => `확인하려면 ${host}을(를) 입력하세요`,
+      replace: '키 교체 후 연결',
+      loading: '키를 읽는 중…',
+      none: 'Davish에 이 서버의 다른 키가 저장되어 있지 않습니다.',
+    },
   },
   proxyConfirm: {
     title: (name: string) => `${name}에 연결하기 위해 이 명령을 실행할까요?`,
-    body: '이 서버는 ssh의 ProxyCommand처럼 이 컴퓨터에서 실행하는 명령을 거쳐 연결합니다. 여기에서 직접 입력한 명령이 아니므로(예: 가져오기) 한 번 확인합니다. 실행할 줄은 다음과 같습니다:',
+    body: '이 서버는 ssh의 ProxyCommand처럼 이 컴퓨터에서 실행하는 명령을 거쳐 연결합니다. 직접 입력했든 가져왔든, 처음 실행하기 전에 한 번 확인합니다. 실행할 줄은 다음과 같습니다:',
     action: '실행하고 기억하기',
     note: '명령이 바뀌면 다시 확인합니다.',
   },
   notifications: {
+    clearAll: '모두 지우기',
     showDisk: '디스크 보기',
     title: '알림',
     empty: '알림이 없습니다',
@@ -1850,6 +2211,8 @@ const ko = {
     showLogs: '로그 보기',
     certExpiring: (server: string) => `${server}의 TLS 인증서가 곧 만료됩니다`,
     certExpired: (server: string) => `${server}의 TLS 인증서가 만료되었습니다`,
+    certRenewHint:
+      'Let’s Encrypt 인증서는 만료 30일 전에 갱신되므로 자동 갱신이 동작하지 않는 것일 수 있습니다. Nginx에서 HTTPS 자동 갱신을 확인하세요.',
     certBody: (path: string, days: number) =>
       days >= 0 ? `${path}: ${days}일 남았습니다.` : `${path}: ${-days}일 전에 만료되었습니다.`,
   },
@@ -1863,7 +2226,12 @@ const ko = {
     label: 'Dock',
     open: '열기',
     show: '보기',
-    keep: 'Dock에 유지',
+    keepAll: '모든 서버의 Dock에 유지',
+    keepOnlyOn: (server: string) => `${server}의 Dock에만 유지`,
+    keepOn: (server: string) => `${server}의 Dock에 유지`,
+    removeAll: '모든 서버의 Dock에서 제거',
+    removeOnlyFrom: (server: string) => `${server}의 Dock에서만 제거`,
+    remove: 'Dock에서 제거',
     close: '닫기',
   },
   launchpad: {
@@ -1872,7 +2240,10 @@ const ko = {
     none: '일치하는 앱이 없습니다.',
     pin: (app: string) => `${app} 앱을 Dock에 고정`,
     unpin: (app: string) => `${app} 앱을 Dock에서 제거`,
+    unpinHere: (app: string, server: string) => `${app} 앱을 ${server}의 Dock에서 제거`,
     unavailable: (os: string) => `${os} 서버에서는 아직 사용할 수 없습니다`,
+    unavailableSFTP: 'SFTP만: 이 앱은 셸이 필요합니다',
+    unavailableRDP: '원격 데스크톱은 Davish 밖에서 열립니다',
     hint: '←→↑↓ 선택 · Enter 열기 · Esc 닫기',
     all: '전체',
     recent: '최근',
@@ -1886,7 +2257,8 @@ const ko = {
       system: '시스템',
     },
     resetDock: '기본 Dock 복원',
-    resetConfirm: '한 번 더 클릭하면 복원',
+    resetAll: '모든 서버에서',
+    resetOn: (server: string) => `${server}에서만`,
   },
   deploys: {
     doneTitle: (repo: string, server: string) => `${server}에 ${repo} 배포 완료`,
@@ -2018,10 +2390,22 @@ const ko = {
     copy: '복사',
     paste: '붙여넣기',
     selectAll: '모두 선택',
+    inputRefused: '명령을 입력하지 않았습니다: 제어 문자가 있습니다',
     mockBanner:
       '\x1b[33m모의 세션:\x1b[0m 실제 SSH 연결이 아닙니다. \x1b[1mhelp\x1b[0m 명령으로 사용 가능한 명령을 확인하세요.',
   },
   files: {
+    tabs: {
+      open: '새 탭에서 열기',
+      label: '탭',
+      new: '새 탭',
+      close: '탭 닫기',
+      next: '다음 탭',
+      previous: '이전 탭',
+    },
+    recent: '최근',
+    recentClear: '이 서버에서 최근 연 폴더 목록 지우기',
+    recentClearShort: '지우기',
     places: '위치',
     back: '뒤로',
     forward: '앞으로',
@@ -2109,12 +2493,72 @@ const ko = {
     cancel: '취소',
     deleteTitle: (name: string) => `“${name}” 항목을 삭제할까요?`,
     deleteFile: '파일이 서버에서 영구 삭제되며 휴지통은 없습니다.',
+    sftpOnlyNeedsShell: '이 서버는 SFTP만 허용합니다. 셸이 필요해서 이 작업은 할 수 없습니다.',
     deleteDir: '빈 폴더가 서버에서 영구 삭제됩니다.',
     deleteNonEmpty:
       '폴더가 비어 있지 않습니다. 모든 파일과 하위 폴더가 서버에서 영구 삭제되며 휴지통은 없습니다.',
     deleteLink: '링크만 삭제하며 링크가 가리키는 대상은 남습니다.',
     typeName: (name: string) => `확인하려면 “${name}” 이름을 입력하세요`,
+    compressManyTitle: (n: number) => `${n.toLocaleString('ko-KR')}개 항목 압축`,
+    compressManyHint:
+      '같은 위치에 Archive라는 압축 파일 하나로 묶으며, 아무것도 덮어쓰지 않습니다.',
+    compressManyAction: (n: number) => `${n.toLocaleString('ko-KR')}개 항목 압축…`,
+    copyToManyTitle: (n: number) => `${n.toLocaleString('ko-KR')}개 항목을 다른 서버로 복사`,
+    copyToManyAction: (n: number) => `${n.toLocaleString('ko-KR')}개 항목을 다른 서버로 복사…`,
+    dragManyHint: '사이드바의 다른 서버 폴더에 놓으면 복사됩니다',
+    perm: {
+      menu: '권한…',
+      title: (name: string) => `“${name}”의 권한`,
+      manyTitle: (n: number) => `${n.toLocaleString('ko-KR')}개 항목의 권한`,
+      mode: '모드',
+      owner: '소유자',
+      group: '그룹',
+      others: '기타',
+      read: '읽기',
+      write: '쓰기',
+      run: '실행',
+      keep: (name: string) => `변경 안 함(${name})`,
+      linksLeft: (n: number) =>
+        `링크 ${n.toLocaleString('ko-KR')}개는 제외됩니다. 링크의 권한은 링크가 가리키는 대상의 권한입니다.`,
+      noAccounts: '서버의 사용자와 그룹을 읽을 수 없어 소유자와 그룹은 그대로 둡니다.',
+      notInside: '이 항목들만 바뀌며, 폴더 안의 내용은 각자의 권한을 유지합니다.',
+      ssh: '.ssh 폴더 안의 항목입니다. SSH는 다른 사람이 읽거나 쓸 수 있는 키를 거부하므로, 여기서 모드를 잘못 설정하면 이 서버에 로그인하지 못할 수 있습니다.',
+      nothing: '아직 바꿀 내용이 없습니다.',
+      apply: '적용',
+      applying: '적용 중…',
+    },
+    move: {
+      menu: '이동…',
+      title: (name: string) => `“${name}” 이동`,
+      manyTitle: (n: number) => `${n.toLocaleString('ko-KR')}개 항목 이동`,
+      dest: '대상 폴더',
+      parent: '상위 폴더',
+      real: (path: string) => `그 폴더는 ${path}입니다.`,
+      conflicts: (n: number) =>
+        `그 폴더에 이미 같은 이름이 ${n.toLocaleString('ko-KR')}개 있습니다. 거기서 이름을 바꾸거나 지우기 전에는 아무것도 이동하지 않습니다.`,
+      taken: '이미 있음',
+      hint: '아무것도 덮어쓰지 않습니다. 폴더에 같은 이름이 있으면 이동이 멈춥니다.',
+      action: '이동',
+      moving: '이동 중…',
+      stopped: (why: string) => `멈춤: ${why} 그 전에 이동한 항목은 새 폴더에 남아 있습니다.`,
+      done: (n: number) => `${n.toLocaleString('ko-KR')}개 항목을 이동함`,
+      dropHere: (name: string) => `놓으면 “${name}”(으)로 이동`,
+    },
     deleting: '삭제 중…',
+    nSelected: (n: number) => `${n.toLocaleString('ko-KR')}개 선택됨`,
+    selectedCount: (n: number, size: string) => `${n.toLocaleString('ko-KR')}개 선택됨 · ${size}`,
+    downloadMany: (n: number) => `${n.toLocaleString('ko-KR')}개 항목 다운로드`,
+    deleteManyTitle: (n: number) => `${n.toLocaleString('ko-KR')}개 항목을 삭제할까요?`,
+    deleteManyAction: (n: number) => `${n.toLocaleString('ko-KR')}개 항목 삭제`,
+    deleteMany: '이 항목들은 서버에서 영구히 삭제되며 휴지통이 없습니다.',
+    deleteManyNonEmpty: (n: number) =>
+      `이 항목들은 서버에서 영구히 삭제되며 휴지통이 없습니다. 폴더 ${n}개가 비어 있지 않아 안의 내용도 모두 삭제됩니다.`,
+    deleteManyOrder: '이 순서대로 하나씩 삭제하며, 처음 실패하면 나머지는 멈춥니다.',
+    manyLink: '링크만',
+    manyNonEmpty: '내용이 있는 폴더',
+    manyEmptyDir: '빈 폴더',
+    manyStopped: (name: string, done: number, total: number, why: string) =>
+      `${total}개 중 ${done}개를 삭제한 뒤 “${name}”에서 멈춤: ${why}`,
     renameTitle: (name: string) => `“${name}” 이름 변경`,
     newName: '새 이름',
     renameSlash: '이름에는 /를 쓸 수 없습니다.',
@@ -2207,6 +2651,20 @@ const ko = {
       'Unfold line': '줄 펼치기',
     },
   },
+  viewer: {
+    emptyTitle: '열린 파일 없음',
+    emptyHint: '파일 탐색기에서 사진이나 MP4 동영상을 더블클릭하세요.',
+    cannotShow: (name: string) =>
+      `${name}을(를) 표시할 수 없습니다: 파일이 없거나, 읽을 수 없거나, 이 시스템이 표시할 수 있는 사진이 아닙니다.`,
+    cannotPlay: (name: string) =>
+      `여기서 ${name}을(를) 재생할 수 없습니다: 이 시스템에 해당 형식의 디코더가 없습니다. 내려받아 다른 곳에서 재생하세요.`,
+    noVideoHere: (name: string) =>
+      `${name}을(를) 재생할 수 없습니다: 뷰어는 아직 Linux에서 동영상을 재생하지 않습니다. 내려받아 다른 곳에서 재생하세요.`,
+    disconnected: '서버가 연결되어 있지 않습니다. 다시 연결되면 파일이 다시 표시됩니다.',
+    prev: '이전 파일',
+    next: '다음 파일',
+    count: (i: number, n: number) => `${i} / ${n}`,
+  },
   transfers: {
     uploadFailed: (name: string) => `“${name}” 업로드 실패`,
     downloadFailed: (name: string) => `“${name}” 다운로드 실패`,
@@ -2238,8 +2696,247 @@ const ko = {
     openFolder: '폴더 열기',
     route: (from: string, to: string) => `${from} → ${to}`,
   },
+  sync: {
+    title: 'davish.app 계정',
+    beta: '베타',
+    intro:
+      '이 컴퓨터를 davish.app 계정에 연결하면 서버, 설정, 저장된 명령을 종단 간 암호화로 동기화합니다. 계정 없이도 Davish는 그대로 동작하며 어떤 데이터도 이 컴퓨터를 떠나지 않습니다.',
+    signIn: '로그인',
+    create: '계정 만들기',
+    waiting: 'davish.app에서 이 코드를 확인하세요',
+    codeHint: '브라우저에 같은 코드가 보일 때만 확인하세요.',
+    openAgain: '페이지 다시 열기',
+    signedInAs: (email: string) => `${email}(으)로 로그인됨`,
+    devices: (n: number) => (n === 1 ? '기기 1대 로그인됨' : `기기 ${n}대 로그인됨`),
+    signOut: '로그아웃',
+    signOutHint: '로그아웃해도 이 컴퓨터의 서버, 설정, 저장된 명령은 모두 그대로 남습니다.',
+    noKeychain:
+      '이 컴퓨터에는 키체인이 없어 로그인을 유지할 수 없습니다. 다음에 Davish를 열 때 다시 로그인하세요.',
+    keys: {
+      title: '암호화된 동기화',
+      noneIntro:
+        '동기화를 켜서 계정의 암호 문구를 설정하세요. 데이터는 이 컴퓨터를 떠나기 전에 암호화되며 서버는 읽을 수 없습니다.',
+      turnOn: '동기화 켜기…',
+      passphrase: '암호 문구',
+      passphraseHint:
+        '10자 이상, davish.app 로그인 비밀번호와 다르게. Davish는 암호 문구를 어디에도 보내지 않습니다.',
+      repeat: '암호 문구 다시 입력',
+      mismatch: '두 암호 문구가 다릅니다.',
+      create: '키 만들기',
+      working: '처리 중…',
+      kitTitle: '비상 키트',
+      kitIntro:
+        '한 번만 표시됩니다. 이 컴퓨터가 아닌 안전한 곳에 보관하세요: 종이에 인쇄하거나 비밀번호 관리자에 저장하세요.',
+      secretKey: 'Secret Key',
+      secretKeyHint: '새 컴퓨터를 추가할 때 암호 문구와 함께 필요합니다.',
+      recoveryKey: '복구 키',
+      recoveryKeyHint: '암호 문구를 잊었을 때 계정을 엽니다.',
+      warning: '암호 문구와 복구 키를 모두 잃으면 Davish는 데이터를 복구할 수 없습니다.',
+      copy: '복사',
+      copied: '복사됨',
+      save: '파일로 저장…',
+      saveTitle: '비상 키트 저장',
+      saved: (path: string) => `저장됨: ${path}`,
+      confirm: '비상 키트를 안전한 곳에 보관했습니다',
+      done: '완료',
+      lockedIntro:
+        '이 계정은 동기화가 켜져 있습니다. 암호 문구와 비상 키트의 Secret Key로 이 컴퓨터에서 잠금을 해제하세요.',
+      recoveryIntro:
+        '복구 키로 계정의 키를 열 수 있습니다. 새 암호 문구를 정하세요. 새 Emergency Kit에 새 Secret Key가 담기며, 다른 컴퓨터는 다음에 잠금을 해제할 때 이를 묻습니다.',
+      newPassphrase: '새 암호 문구',
+      currentPassphrase: '현재 암호 문구',
+      changePassphrase: '암호 문구 변경…',
+      changeButton: '암호 문구 변경',
+      changeHint:
+        '동기화된 데이터는 그대로이며 Secret Key와 복구 키도 계속 쓸 수 있습니다. 다른 컴퓨터는 다음에 잠금을 해제할 때 새 암호 문구를 묻습니다.',
+      changed: '암호 문구를 바꿨습니다.',
+      resetButton: '잠금 해제하고 암호 문구 설정',
+      lostBoth: '둘 다 잃어버렸나요?',
+      lostBothText:
+        '암호 문구와 Secret Key, 또는 복구 키가 없으면 davish.app을 포함해 누구도 동기화된 데이터를 열 수 없습니다. 데이터는 본인만 가진 키로 암호화되어 있으며, 어떤 재설정으로도 되찾을 수 없습니다.',
+      lostBothHere:
+        '이 컴퓨터의 모든 것은 그대로 남고, 아직 잠금 해제된 컴퓨터는 계속 동기화합니다.',
+      rekeyedIntro:
+        '다른 컴퓨터에서 계정의 키가 바뀌었습니다. 이 컴퓨터에서 계속 동기화하려면 암호 문구와 새 Emergency Kit의 새 Secret Key를 입력하세요.',
+      unlock: '잠금 해제',
+      useRecovery: '복구 키 사용',
+      usePassphrase: '암호 문구와 Secret Key 사용',
+      unlocked: '이 컴퓨터에서 동기화 잠금이 해제되었습니다.',
+      unlockedHint: '아래에서 이 컴퓨터를 연결해 데이터를 계정과 병합하세요.',
+      fileHead: 'Davish 비상 키트',
+      fileMade: (date: string, email: string) => `${date}에 ${email}용으로 생성`,
+      fileKeep:
+        '이 파일은 컴퓨터가 아닌 안전한 곳에 보관하세요. 이 Secret Key와 암호 문구, 또는 복구 키를 가진 사람은 동기화된 데이터를 열 수 있습니다.',
+      errors: {
+        passphrase_short: '암호 문구는 10자 이상이어야 합니다.',
+        passphrase_common: '너무 흔한 암호 문구입니다. 자신만의 문장을 고르세요.',
+        keys_exist: '다른 컴퓨터에서 동기화를 켰습니다. 비상 키트로 잠금을 해제하세요.',
+        wrong_unlock: '암호 문구, Secret Key 또는 복구 키가 올바르지 않습니다.',
+        key_typo: '키를 잘못 입력했습니다. 글자를 하나씩 확인하세요.',
+        key_changed:
+          '계정의 키가 이 컴퓨터가 전에 본 것과 달라 Davish가 동기화를 멈췄습니다. 다른 컴퓨터에서 확인하세요.',
+        new_epoch:
+          '이 컴퓨터가 마지막으로 동기화한 뒤 계정의 키가 두 번 이상 바뀌어 확인할 수 없습니다. 이 컴퓨터에서 로그아웃했다가 다시 로그인한 뒤 Emergency Kit으로 잠금을 해제하세요.',
+        secret_key_needed:
+          '이 컴퓨터에는 Secret Key가 저장되어 있지 않습니다. Emergency Kit의 Secret Key를 입력하세요.',
+        not_unlocked: '먼저 이 컴퓨터에서 동기화 잠금을 해제하세요.',
+        record_unreadable: '계정의 레코드 하나가 해당 키로 열리지 않아 키를 바꾸지 않았습니다.',
+        rekeyed_elsewhere:
+          '방금 다른 컴퓨터에서 키가 바뀌었습니다. 먼저 새 키로 동기화 잠금을 해제하세요.',
+        revoke_self: '이 컴퓨터를 계정에서 제거하려면 로그아웃하세요.',
+        keys_busy: '그사이 다른 컴퓨터에서 계정의 키가 바뀌었습니다. 다시 시도하세요.',
+      },
+    },
+    deviceList: {
+      title: '기기',
+      thisComputer: '이 컴퓨터',
+      lastSeen: (when: string) => `마지막 활동 ${when}`,
+      revoked: '로그아웃됨',
+      revoke: '로그아웃…',
+      none: '기기가 없습니다.',
+      confirmTitle: (name: string) => `“${name}”을(를) 로그아웃할까요?`,
+      confirmEffect: (name: string) =>
+        `“${name}”은(는) 즉시 계정에서 로그아웃되고 동기화를 멈춥니다. 이미 가진 서버, 설정, 저장된 명령은 그대로 남습니다. 그 컴퓨터에서 아무것도 삭제되지 않습니다.`,
+      confirmRekey: '그다음 계정의 키를 바꾸면 그때부터 동기화되는 내용은 읽을 수 없게 됩니다.',
+      confirmRekeyLocked:
+        '그때부터 동기화되는 내용을 읽지 못하게 하려면 이 컴퓨터에서 동기화 잠금을 해제하고 계정의 키를 바꾸세요.',
+      confirmButton: '로그아웃시키기',
+      rekeyHint: '새 키를 쓰면 로그아웃된 컴퓨터는 이후 동기화되는 내용을 읽을 수 없습니다.',
+      rekeyOpen: '키 바꾸기…',
+      rekeyTitle: '계정의 키 바꾸기',
+      rekeyAfterRevoke: (name: string) =>
+        `“${name}”이(가) 로그아웃되었습니다. 지금부터 동기화되는 내용을 읽지 못하도록 키를 바꾸세요.`,
+      rekeyEffect:
+        '모든 레코드가 새 키로 다시 암호화됩니다. 새 Secret Key와 새 복구 키를 받게 되며 이전 키는 더 이상 쓸 수 없습니다. 다른 컴퓨터는 암호 문구와 새 Secret Key를 한 번 묻습니다. 로그아웃된 컴퓨터는 이미 내려받은 내용을 그대로 가지고 있습니다.',
+      rekeyButton: '키 바꾸기',
+      rekeyLater: '나중에',
+      rekeyKitIntro:
+        '한 번만 표시됩니다. 두 키 모두 새것이니 이전 Emergency Kit을 이것으로 바꾸고, 다른 컴퓨터에서 이 Secret Key를 쓰세요.',
+      newTitle: (name: string) => `새 컴퓨터가 로그인했습니다: ${name}`,
+      newBody: '본인이 아니라면 설정 → 계정에서 그 컴퓨터를 로그아웃시키고 계정의 키를 바꾸세요.',
+    },
+    link: {
+      title: '이 컴퓨터와 계정',
+      intro:
+        '연결하면 이 컴퓨터의 내용과 계정이 병합됩니다. Davish는 모든 변경을 먼저 보여 주고, 무엇이든 쓰기 전에 이 컴퓨터의 서버와 설정을 백업합니다.',
+      start: '이 컴퓨터 연결…',
+      checking: '계정을 읽는 중…',
+      linkedTo: (email: string) => `이 컴퓨터는 ${email}과(와) 연결되어 있습니다.`,
+      linkedHint: '이 컴퓨터는 백그라운드에서 계정과 동기화합니다.',
+      unfinished: (email: string) => `${email}과(와)의 연결이 끝나지 않았습니다.`,
+      unfinishedHint:
+        '계속해서 마치거나 취소하세요. 이미 이 컴퓨터에 쓴 내용은 남고 백업도 보관됩니다.',
+      resume: '계속',
+      cancelLink: '연결 취소',
+      previewTitle: '연결하면 일어나는 일',
+      otherAccount: (before: string, now: string) =>
+        `이 컴퓨터는 이전에 ${before}과(와) 연결되어 있었습니다. ${now}과(와) 연결하면 이 컴퓨터의 데이터가 그 계정에도 병합됩니다.`,
+      otherAccountConfirm: '네, 이 계정과 연결합니다',
+      upload: '이 컴퓨터에만 있음: 업로드됩니다',
+      add: '계정에만 있음: 이 컴퓨터에 추가됩니다',
+      differ: '양쪽에 있지만 다름: 나중에 수정한 쪽이 적용됩니다',
+      same: '이미 같음',
+      kept: '이 컴퓨터에 남고 업로드되지 않음',
+      keptDeleted: '계정에서 삭제됨',
+      keptInvalid: '다른 기기에서 읽을 수 없음',
+      newerHere: '이 컴퓨터가 더 최신',
+      newerAccount: '계정이 더 최신',
+      unreadable: (n: number) =>
+        n === 1
+          ? '계정의 항목 1개를 읽을 수 없어 그대로 계정에 남겨 둡니다.'
+          : `계정의 항목 ${n}개를 읽을 수 없어 그대로 계정에 남겨 둡니다.`,
+      pairsTitle: '같은 서버일 가능성이 높음',
+      pairsHint:
+        '호스트, 사용자, 포트가 같지만 이름이 두 개입니다. 병합하면 계정의 사본을 유지하고 이 컴퓨터에 저장된 비밀번호와 설정을 그쪽으로 옮깁니다.',
+      join: '병합',
+      keepBoth: '둘 다 유지',
+      nothing: '바꿀 것이 없습니다. 이 컴퓨터와 계정이 이미 같습니다.',
+      types: { server: '서버', setting: '설정', snippet: '저장된 명령' },
+      merge: '연결',
+      working: '연결하는 중…',
+      result: (uploaded: number, added: number, updated: number, joined: number) =>
+        `연결됨: 업로드 ${uploaded}, 추가 ${added}, 업데이트 ${updated}, 병합 ${joined}.`,
+      notJoined: '저장된 비밀번호가 다르거나 키체인 오류로 다음 서버는 둘로 남았습니다:',
+      restart: '모든 창이 병합된 서버를 쓰도록 Davish를 다시 시작하세요.',
+      restartNow: '지금 다시 시작',
+      backups: '연결 전 백업',
+      restore: '복원…',
+      restoreTitle: (when: string) => `${when} 백업 복원`,
+      restoreHint: '이 컴퓨터만 바뀝니다. 계정에는 모든 것이 남아 있습니다.',
+      restoreRemove: '이 컴퓨터에서 제거됨',
+      restoreSecrets: '저장된 비밀번호 포함',
+      restoreAdd: '되돌려 놓음',
+      restoreChange: '원래대로 바뀜',
+      restoreSettings: (n: number) =>
+        n === 1 ? '설정 1개가 원래대로 바뀜' : `설정 ${n}개가 원래대로 바뀜`,
+      restoreNothing: '이 백업은 현재 컴퓨터와 같습니다. 복원할 것이 없습니다.',
+      restoreApply: '복원',
+      restored: '복원했습니다.',
+      historyTitle: '동기화로 교체된 사본',
+      historyHint:
+        '이 컴퓨터와 다른 컴퓨터가 같은 항목을 바꿨을 때 나중 변경이 유지되었습니다. 다른 사본은 30일 동안 여기에 남습니다.',
+      historyHere: '이 컴퓨터의 사본',
+      historyAccount: '계정의 사본',
+      historyConfirm: (name: string) =>
+        `${name}의 이 사본을 이 컴퓨터로 되돌릴까요? 현재 것을 대체하고, 동기화가 다른 컴퓨터로 보냅니다.`,
+      historyRestored: '복원했습니다. 동기화가 전송합니다.',
+      deletedTitle: (n: number) => `동기화가 ${n}개를 삭제함`,
+      undo: '실행 취소',
+      undoFailed: '실행 취소하지 못했습니다',
+      heldIncomingTitle: (n: number) => `계정에서 삭제됨: ${n}`,
+      heldIncomingHint:
+        '다른 컴퓨터가 이 항목을 삭제했지만 아직 여기에 있습니다. 동기화는 이만큼을 동의할 때만 삭제합니다.',
+      heldOutgoingTitle: (n: number) => `이 컴퓨터에서 사라짐: ${n}`,
+      heldOutgoingHint:
+        '이 항목은 여기에 없지만 계정에는 남아 있습니다. 동기화는 다른 컴퓨터에서 이만큼을 동의할 때만 삭제합니다.',
+      keepThem: '유지',
+      putBack: '이 컴퓨터로 되돌리기',
+      deleteHere: (n: number) => `여기서 ${n}개 삭제`,
+      deleteEverywhere: (n: number) => `모든 곳에서 ${n}개 삭제`,
+      heldDeleted: '삭제했습니다.',
+      heldChanged:
+        '이 목록이 열려 있는 동안 삭제가 더 들어와 아무것도 하지 않았습니다. 목록을 다시 확인하세요.',
+      heldKept: '유지했습니다. 동기화가 다시 보냅니다.',
+      outboxOpen: '보낼 내용 보기…',
+      outboxTitle: '동기화가 보내는 것',
+      outboxHint:
+        '서버가 받는 것은 이것이 전부입니다: 레코드 ID, 버전, 크기, 그리고 서버가 읽을 수 없는 암호문. 마지막 열은 비교용으로 보여 주는 이 컴퓨터의 항목이며 절대 전송되지 않습니다. 보낼 때마다 새 난수로 다시 암호화하므로 복사한 암호문은 실제로 보내는 것과 다릅니다.',
+      outboxNext: (n: number) => `다음 묶음: ${n}`,
+      outboxNothing: '보낼 것이 없습니다.',
+      outboxRecord: '레코드',
+      outboxVersion: '버전',
+      outboxSize: '크기',
+      outboxCiphertext: '암호문 (앞부분)',
+      outboxPlain: '이 컴퓨터에 있음 (전송 안 함)',
+      outboxDeletion: '삭제',
+      outboxCopy: '묶음 JSON 복사',
+      outboxCopied: '복사함',
+      outboxLast: (when: string) => `서버가 마지막으로 받은 묶음, ${when}`,
+      errors: {
+        changed: '미리 보기 이후 계정이나 이 컴퓨터가 바뀌었습니다. 새 미리 보기입니다.',
+        other_account: '먼저 이 계정과의 연결을 확인하세요.',
+        undecided: '모든 쌍에 대해 병합 또는 둘 다 유지를 선택하세요.',
+        other_link: '다른 계정과의 연결이 끝나지 않았습니다. 먼저 취소하세요.',
+        busy: '업로드하는 동안 계정이 계속 바뀌었습니다. 지금까지의 내용은 유지됩니다. 잠시 후 다시 시도하세요.',
+        nothing_to_resume: '계속할 연결이 없습니다.',
+        no_backup: '그 백업은 더 이상 없습니다.',
+        keys_not_held: '먼저 이 컴퓨터에서 동기화 잠금을 해제하세요.',
+        failed:
+          '이 컴퓨터의 데이터를 읽거나 쓸 수 없어 연결이 중단되었습니다. 자세한 내용은 로그에 있습니다.',
+      },
+    },
+    errors: {
+      denied: 'davish.app에서 로그인이 거부되었습니다.',
+      expired: '코드가 만료되었습니다. 다시 로그인하세요.',
+      signed_out: '이 컴퓨터가 davish.app에서 로그아웃되었습니다. 다시 로그인하세요.',
+      network: 'davish.app에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요.',
+      bad_server: 'davish.app이 예상하지 못한 응답을 보내 Davish가 중단했습니다.',
+      rate_limited: '시도가 너무 많습니다. 잠시 후 다시 시도하세요.',
+    },
+  },
   settings: {
     general: '일반',
+    keyboard: '키보드',
     security: '보안',
     account: '계정',
     accountHint: '프로필, 앱 잠금',
@@ -2253,6 +2950,9 @@ const ko = {
       '이름과 사진은 이 컴퓨터에만 보관하며 설정과 잠금 화면에 표시합니다. 어디에도 보내지 않습니다.',
     about: 'Davish 정보',
     license: 'GPL-3.0 라이선스의 오픈 소스입니다.',
+    support: 'Davish 후원하기',
+    supportHint: 'Davish가 도움이 되었다면 GitHub Sponsors로 후원할 수 있습니다.',
+    supportButton: '후원하기…',
     lockMoved: isMac
       ? '앱 잠금 비밀번호와 Touch ID는 계정에 있습니다.'
       : '앱 잠금 비밀번호는 계정에 있습니다.',
@@ -2281,6 +2981,7 @@ const ko = {
       ko: '한국어',
       fr: 'Français',
       ar: 'العربية',
+      pt: 'Português (Brasil)',
     },
     langRestart:
       'Davish가 다시 시작됩니다. 실행 중인 터미널과 전송은 중지되며 서버는 자동으로 다시 연결합니다.',
@@ -2351,6 +3052,20 @@ const ko = {
     wallpaperDimHint: '아이콘과 글자가 잘 보이도록 사진을 어둡게 합니다.',
     wallpaperHidden: '현재 프리셋에서는 사진을 숨깁니다. 성능에서 배경화면 사진을 켜세요.',
     menubar: '메뉴 막대',
+    mascotTitle: '부하 마스코트',
+    mascotHint:
+      '메뉴 막대의 작은 캐릭터가 각 항목의 부하에 따라 표정을 바꿉니다. 끄면 원형 게이지로 돌아갑니다.',
+    reorder: '끌어서 순서 바꾸기',
+    mascotPick: '마스코트 고르기',
+    mascotOff: '끄기',
+    mascotNames: {
+      cat: '고양이',
+      chick: '병아리',
+      frog: '개구리',
+      dracula: '드라큘라',
+      owl: '부엉이',
+      penguin: '펭귄',
+    },
     menubarStats: '메뉴 막대의 측정값',
     menubarStatsHint:
       '측정값에 포인터를 올리면 최근 15분 기록이 표시됩니다. GPU와 스왑은 서버에 있을 때만 표시합니다.',
@@ -2386,8 +3101,12 @@ const ko = {
     editorIndents: { '2': '공백 2칸', '4': '공백 4칸', tab: '탭' },
     termFont: '글꼴',
     termFontHint:
-      '이 컴퓨터에 설치된 글꼴이며 터미널에만 적용합니다. 아래의 고정폭 글꼴을 사용하려면 비워 두세요.',
+      '이 컴퓨터에 설치된 글꼴이며 터미널에만 적용합니다. 모양 설정의 고정폭 글꼴을 사용하려면 비워 두세요.',
     termFontPlaceholder: '기본값',
+    systemFont: '설치된 글꼴',
+    systemFontHint:
+      '터미널, 편집기, 로그의 고정폭 텍스트에 사용할 이 컴퓨터에 설치된 글꼴입니다. 시스템 기본 글꼴을 쓰려면 비워 두세요.',
+    systemFontPlaceholder: '시스템 기본값',
     termCursor: '커서',
     termCursors: { bar: '막대', block: '블록', underline: '밑줄' },
     termBlink: '커서 깜박임',
@@ -2409,6 +3128,9 @@ const ko = {
     gpu: 'GPU 가속',
     gpuHint:
       'WebGL로 그려 출력이 많을 때 더 빠릅니다. 터미널 배경은 반투명 유리 대신 불투명해집니다.',
+    rightClickActs: '오른쪽 클릭으로 복사 또는 붙여넣기',
+    rightClickActsHint:
+      '오른쪽 클릭은 선택한 내용을 복사하고, 선택한 내용이 없으면 붙여넣습니다. 메뉴를 열려면 Ctrl 또는 Alt를 누르세요.',
     termSolid: '불투명 배경',
     termSolidHint:
       '터미널을 반투명 유리 대신 단색 배경에 그립니다. GPU 가속, 성능 → 불투명 배경, Davish 이외의 색 구성표를 사용하면 항상 켜집니다.',
@@ -2455,6 +3177,12 @@ const ko = {
       '앱을 열 때와 6시간마다 GitHub Releases에 확인합니다. SSH 외의 유일한 인터넷 연결이며 사용자 정보는 보내지 않습니다.',
     version: (v: string) => `Davish ${v}`,
     checkNow: '지금 확인',
+    gitAvatars: 'Git 작성자 사진',
+    gitAvatarsHint:
+      '커밋 작성자와 내 GitHub 계정의 사진을 GitHub와 Gravatar에서 불러옵니다. 이때 GitHub 계정 이름이나 이메일의 해시가 전달됩니다. 끄면 Git은 이니셜만 표시하고 Davish는 이들에 연결하지 않습니다.',
+    accountFeatures: '여러 컴퓨터 간 동기화',
+    accountFeaturesHint:
+      '서버, 설정, 저장된 명령을 종단 간 암호화로 동기화합니다. 끄면 Davish는 davish.app에 연결하지 않습니다.',
     lockAfters: { 0: '안 함', 5: '5분', 15: '15분', 30: '30분', 60: '1시간' },
     sudoPrompt: 'Davish에서 sudo 비밀번호 입력',
     sudoPromptHint:
@@ -2479,6 +3207,39 @@ const ko = {
     minute: '분',
   },
   monitor: {
+    readme: {
+      open: 'README…',
+      title: (name: string) => `${name}의 README`,
+      intro:
+        'Davish가 지금 서버에서 읽은 내용으로 작성하며 읽기만 합니다. 마지막은 서버 설정에 적은 메모입니다. cron 작업은 프로그램 이름만 보여 주고 인수는 절대 보여 주지 않습니다.',
+      reading: '서버를 읽는 중…',
+      again: '다시 읽기',
+      copy: '복사',
+      copied: '복사됨',
+      copyFailed: '복사할 수 없음',
+      save: '저장…',
+      saveTitle: 'README 저장',
+      saved: (path: string) => `${path}에 저장됨`,
+      words: {
+        generated: (date: string) => `Davish가 ${date}에 작성`,
+        system: '시스템',
+        websites: '웹사이트',
+        services: '서비스',
+        containers: '컨테이너',
+        ports: '열려 있는 포트',
+        cron: '예약 작업',
+        notes: '메모',
+        notesEmpty: '아직 메모가 없습니다. 서버 설정에서 추가하세요.',
+        none: '없음.',
+        unreadable: (why: string) => `읽을 수 없음: ${why}`,
+        https: (until: string) => `HTTPS, 인증서 만료 ${until}`,
+        httpsNoDate: 'HTTPS',
+        httpOnly: 'HTTP만',
+        disabled: '꺼짐',
+        publicPort: '인터넷에 열려 있음',
+        threads: (n: number) => `${n}개 스레드`,
+      },
+    },
     sections: '모니터 구역',
     overview: '개요',
     processes: '프로세스',
@@ -2723,6 +3484,9 @@ const ko = {
     refreshLog: '로그 새로 고침',
   },
   docker: {
+    runtime: {
+      label: '컨테이너 엔진',
+    },
     justNow: '방금',
     ago: (n: number, unit: AgoUnit, about: boolean) =>
       `${about ? '약 ' : ''}${n}${AGO_UNITS[unit]} 전`,
@@ -2939,6 +3703,7 @@ const ko = {
     } as Record<string, string>,
     cpu: 'CPU',
     memory: '메모리',
+    publish: (port: number) => `:${port}을(를) HTTPS로 도메인에 연결…`,
     ports: '포트',
     mounts: '마운트',
     error: 'Docker 오류',
@@ -2980,6 +3745,81 @@ const ko = {
     logLoading: '로그를 읽는 중…',
     refreshLog: '로그 새로 고침',
     stderr: 'stderr',
+  },
+  ollama: {
+    title: 'Ollama',
+    offline: '서버를 연결하면 Ollama 모델을 관리할 수 있습니다.',
+    finding: '서버에서 Ollama를 찾는 중…',
+    instances: '인스턴스',
+    findAgain: '다시 찾기',
+    add: '인스턴스 추가…',
+    addTitle: 'Ollama 인스턴스 추가',
+    addHint:
+      '서버가 Ollama에 닿는 주소: 서버 자체나 컨테이너가 게시한 포트라면 127.0.0.1, 아니면 서버 네트워크에 있는 다른 머신의 주소.',
+    host: '호스트',
+    port: '포트',
+    addButton: '추가',
+    testing: '확인 중…',
+    added: (v: string) => `그 주소에서 Ollama ${v}가 응답합니다.`,
+    remove: '목록에서 제거',
+    source: { container: '컨테이너', host: '서버에서 실행', manual: '직접 추가' },
+    none: '이 서버에서 Ollama를 찾지 못했습니다.',
+    noneHint:
+      'Davish는 ollama 이미지의 컨테이너와 ollama 프로세스를 찾아봤습니다. 다른 곳에서 수신 중이라면 포트로 추가하세요.',
+    dockerPassword: '이 서버의 Docker는 sudo가 필요해서 컨테이너를 찾지 않았습니다.',
+    dockerError: 'Docker가 응답하지 않아 컨테이너를 찾지 않았습니다.',
+    dockerSudo: 'sudo로 컨테이너 찾기…',
+    dockerDenied:
+      '이 SSH 사용자는 Docker를 쓸 수 없어서 컨테이너를 찾지 않았습니다. 컨테이너가 게시한 포트로 추가하세요.',
+    tabs: { models: '모델', playground: '플레이그라운드' },
+    loading: '모델을 읽는 중…',
+    count: (n: number, size: string) => `모델 ${n}개 · ${size}`,
+    cols: {
+      name: '이름',
+      size: '크기',
+      params: '파라미터',
+      quant: '양자화',
+      modified: '수정일',
+      loaded: '메모리',
+    },
+    noModels: '아직 모델이 없습니다.',
+    noModelsHint: 'ollama.com/library의 이름으로 받으세요. 예: llama3.2:3b.',
+    pull: '모델 받기…',
+    pullTitle: '모델 받기',
+    pullName: '모델 이름',
+    pullHint:
+      'ollama.com/library에 적힌 이름입니다. 다운로드는 서버에서 진행되며 이 창을 닫아도 계속됩니다.',
+    pullButton: '받기',
+    cancelPull: '다운로드 중지',
+    pullAgain: '다시 받기',
+    dismiss: '닫기',
+    starting: '시작하는 중…',
+    pulled: (m: string) => `${m} 준비 완료.`,
+    update: '업데이트',
+    updateTitle: (m: string) => `${m}을(를) 업데이트할까요?`,
+    updateBody:
+      'ollama.com에서 이 모델의 최신 버전을 받아 설치된 것을 바꾸고, 이어서 Ollama가 예전 파일을 지웁니다. 서버에서 보내는 요청:',
+    delete: '삭제',
+    deleteTitle: (m: string) => `${m}을(를) 삭제할까요?`,
+    deleteBody:
+      '이 Ollama에서 모델과 그 파일을 지웁니다. 다시 받으면 되돌릴 수 있습니다. 서버에서 보내는 요청:',
+    deleted: (m: string) => `${m}을(를) 삭제했습니다.`,
+    model: '모델',
+    newChat: '새 채팅',
+    send: '보내기',
+    stop: '중지',
+    placeholder: '메시지… (Enter로 보내기, Shift+Enter로 줄 바꿈)',
+    loadingModel: '모델을 불러오는 중…',
+    stopped: '중지됨',
+    thinking: '생각',
+    tokensPerSecond: (n: string) => `${n} 토큰/초`,
+    you: '나',
+    chatEmpty:
+      '모델에게 무엇이든 물어보세요. 아무것도 저장되지 않으며 새 채팅은 처음부터 시작합니다.',
+    noModelsChat: '먼저 모델 탭에서 모델을 받으세요.',
+    helpLink: 'Davish는 Ollama에 어떻게 닿나요?',
+    helpBody:
+      'SSH 연결을 통해서입니다. Davish는 서버가 보는 인스턴스의 포트로 채널을 엽니다. 터널과 같지만 이 컴퓨터에 포트를 열지 않습니다. 서버에 아무것도 설치하지 않고 여기서 아무것도 수신하지 않습니다. 찾기는 읽기만 합니다: 프로세스, ollama systemd 유닛, docker inspect. 받기와 삭제는 같은 일을 서버에서 하는 curl 명령으로 명령 기록에 남습니다.',
   },
   database: {
     title: '데이터베이스',
@@ -3030,6 +3870,54 @@ const ko = {
     collections: (n: number) => `컬렉션 ${n}개`,
     noDumpsMongo: '~/db-backups에 아직 덤프가 없습니다. .archive.gz 파일의 경로를 입력하세요.',
     find: '찾기',
+    layout: {
+      filter: '테이블 필터',
+      pick: '왼쪽에서 데이터베이스를 선택하세요.',
+      more: '추가 작업',
+      missing: '설치되지 않음',
+      root: 'root 필요',
+      failed: '읽을 수 없음',
+    },
+    export: {
+      button: '내보내기…',
+      title: (t: string) => `${t} 내보내기`,
+      format: '형식',
+      formats: {
+        csv: { label: 'CSV', hint: '머리글 행 포함, Excel·Numbers·Google 스프레드시트용.' },
+        json: { label: 'JSON', hint: '행마다 객체 하나인 객체 배열.' },
+        xml: { label: 'XML', hint: '행마다 <row>, 값마다 <column>.' },
+        sql: { label: 'SQL INSERT', hint: '같은 종류의 데이터베이스에 행을 넣는 문장.' },
+      },
+      note: 'Davish는 표시된 순서대로(SQLite는 필터까지 적용해) 테이블 전체를 읽기 전용으로 1,000행씩 읽어 이 컴퓨터에 저장합니다. 1,000,000행 또는 500MB에서 멈춥니다. 내보내는 동안 바뀐 행은 빠지거나 중복될 수 있습니다.',
+      noteServer:
+        'Davish는 표시된 순서대로(SQLite는 필터까지 적용해) 테이블 전체를 읽기 전용으로 1,000행씩 읽어 서버의 새 파일에 씁니다. 1,000,000행 또는 500MB에서 멈춥니다. 내보내는 동안 바뀐 행은 빠지거나 중복될 수 있습니다.',
+      private: '파일에는 테이블 데이터가 그대로, 암호화되지 않은 채 들어 있습니다.',
+      save: '내보내기…',
+      saveTitle: '내보낸 파일 저장',
+      running: (n: number) => `${n.toLocaleString()}행 기록함…`,
+      stop: '중지',
+      done: (n: number, path: string) => `${n.toLocaleString()}행을 ${path}에 내보냈습니다.`,
+      capped: '한도에서 멈췄으므로 파일에는 앞쪽 행만 있습니다.',
+      canceled: '내보내기를 중지했습니다. 파일은 기록되지 않았습니다.',
+      where: '저장 위치',
+      here: '이 컴퓨터',
+      server: '서버',
+      serverPath: '서버의 파일',
+      serverPrivate:
+        '파일에는 테이블 데이터가 암호화 없이 그대로 담기며, 내 SSH 사용자만 읽을 수 있습니다. Davish는 이미 있는 파일을 덮어쓰지 않습니다.',
+      savedServer: (n: number, size: string) =>
+        `서버에 ${n.toLocaleString()}행(${size})을 저장했습니다:`,
+      showFiles: '파일 앱에서 보기',
+      openEditor: '편집기에서 열기',
+      saveServer: '내보내기',
+      finished: '내보내기 완료',
+      saved: (n: number, size: string) =>
+        `이 컴퓨터에 ${n.toLocaleString()}행(${size})을 저장했습니다:`,
+      view: '파일 보기',
+      close: '닫기',
+      back: '뒤로',
+      truncated: (size: string) => `파일의 앞부분만 표시합니다. 전체 크기는 ${size}입니다.`,
+    },
     mongo: {
       needsAuth:
         '이 MongoDB는 인증이 켜져 있습니다. 데이터베이스를 보려면 SSH 로그인이 아닌 MongoDB 사용자로 로그인하세요.',
@@ -3078,6 +3966,23 @@ const ko = {
       added: '추가됨',
       noSqlite3: '서버에 sqlite3가 없어 아직 SQLite 파일을 열 수 없습니다. 먼저 설치하세요:',
     },
+    plan: {
+      replaced: '교체됨(삭제 후 덤프에서 다시 씀):',
+      clash:
+        '이미 데이터베이스에 있음: 복원은 이 중 첫 번째에서 멈추며, 덤프에서 그 앞에 있는 내용은 이미 불러온 뒤입니다:',
+      added: '추가됨:',
+      kept: '덤프에 없어 그대로 유지:',
+      none: '덤프에 이 데이터베이스의 테이블이 하나도 없습니다.',
+      unknown: (why: string) =>
+        `Davish가 이 복원이 어떤 테이블을 바꾸는지 알 수 없었습니다: ${why}`,
+    },
+    tables: {
+      adminNote: (client: string) =>
+        `Davish는 데이터베이스 목록을 읽을 때와 같은 방식으로 읽습니다. 본인 권한으로, 그게 안 되면 ${client}로 읽습니다. 아무것도 바꾸지 않습니다.`,
+      none: '테이블이 없습니다.',
+      view: '뷰',
+      rows: (n: number) => `약${n.toLocaleString()}행`,
+    },
     sqlite: {
       title: 'SQLite',
       add: '파일 추가…',
@@ -3096,8 +4001,6 @@ const ko = {
       noBackups: '~/db-backups에 아직 백업이 없습니다. 먼저 백업하세요.',
       toTerminal: '터미널에 입력',
       remove: '목록에서 제거',
-      view: '행 보기',
-      back: '뒤로',
       prev: '이전 100행',
       next: '다음 100행',
       range: (a: number, b: number, n: number) =>
@@ -3176,6 +4079,10 @@ const ko = {
     uninstall: '모두 삭제…',
   },
   snippets: {
+    multilineTitle: '이 명령은 여러 줄입니다',
+    multilineBody:
+      'bracketed paste를 지원하지 않는 셸(sh, dash, 오래된 bash)은 줄바꿈을 읽는 즉시 각 줄을 실행하므로, Enter를 누르지 않아도 이 줄들이 실행될 수 있습니다. 입력될 내용은 다음과 같습니다:',
+    multilineInsert: '입력하기',
     search: '저장한 명령 검색',
     add: '새 명령',
     empty: '아직 저장한 명령이 없습니다',
@@ -3210,7 +4117,9 @@ const ko = {
     keepTitle: '자주 쓰는 명령으로 저장',
     pickPlaceholder: '이름, 명령 또는 태그로 검색',
     pickEmpty: (keys: string) =>
-      `저장된 명령이 아직 없습니다. 터미널에서 명령을 선택하고 ${keys}를 눌러 저장하세요.`,
+      keys
+        ? `저장된 명령이 아직 없습니다. 터미널에서 명령을 선택하고 ${keys} 키를 눌러 저장하세요.`
+        : '저장된 명령이 아직 없습니다. 터미널에서 명령을 선택한 다음 터미널 메뉴에서 “선택 영역을 명령으로 저장”을 고르세요.',
     pickHint: (copy: string) =>
       `↑↓ 선택 · Enter 프롬프트에 입력, 실행하지 않음 · ${copy} 복사 · Esc 닫기`,
     fillTitle: (name: string) => `“${name}” 값 입력`,
@@ -3266,6 +4175,7 @@ const ko = {
       files: '파일',
       editor: '편집기',
       shortcut: '바로 가기',
+      ollama: 'Ollama',
     } as Record<string, string>,
   },
   cron: {
@@ -3381,13 +4291,20 @@ const ko = {
     offline: '서버가 연결되지 않았습니다',
     offlineHint: 'nginx를 관리하려면 서버를 연결하세요.',
     container: {
-      title: (n: number) =>
-        n === 1
-          ? 'nginx가 Docker 컨테이너에서 실행 중'
-          : `nginx가 Docker 컨테이너 ${n}개에서 실행 중`,
-      body: 'Nginx 앱은 서버에 직접 설치된 nginx를 관리하는데, 이 서버에는 없습니다. 설치하면 두 번째 nginx가 실행되어 Docker와 80, 443 포트를 두고 충돌할 수 있습니다. 이 nginx는 Docker 앱에서 관리하세요.',
+      section: (_n: number) => '컨테이너',
       open: 'Docker에서 열기',
       installAnyway: '그래도 서버에 nginx 설치',
+      onServer: '서버 위치:',
+      showFile: '파일 보기',
+      readOnly: (c: string) => `읽기 전용, 컨테이너 ${c}에서 가져옴.`,
+      notes: {
+        inside:
+          '이 파일은 컨테이너 안에만 있어서, 바꿔도 컨테이너를 다시 만들면 사라집니다. 그래서 읽기 전용으로 보여 줍니다. 바꾸려면 서버에서 마운트하세요.',
+        fileMount:
+          '이 파일은 서버에서 단독으로 마운트되어 있습니다. 편집기는 새 파일로 저장하므로 컨테이너는 다시 시작한 뒤에야 바뀐 내용을 봅니다. 저장한 뒤 Docker에서 다시 시작하세요.',
+        managed:
+          'nginx-proxy-manager가 자체 설정으로 이 파일을 만들고 변경 사항을 덮어씁니다. 호스트는 웹 인터페이스에서 바꾸세요.',
+      },
     },
     noMatch: '일치하는 사이트가 없습니다.',
     noSelection: '사이트를 선택하면 상세 정보가 표시됩니다',
@@ -3454,6 +4371,31 @@ const ko = {
       testFailed: 'nginx -t가 실패해 이전 파일로 되돌렸습니다. nginx 메시지:',
       done: (n: string) => `${n} 변경 후 nginx를 다시 불러왔습니다.`,
     },
+    renew: {
+      title: 'HTTPS 자동 갱신',
+      on: '켜짐',
+      off: '꺼짐',
+      unknown: '알 수 없음',
+      timer: (unit: string) =>
+        `Let’s Encrypt 인증서는 자동으로 갱신됩니다. ${unit} 타이머가 하루 두 번 certbot renew를 실행하고, certbot이 만료가 다가온 인증서를 갱신합니다.`,
+      next: (when: string) => `다음 실행: ${when}`,
+      cron: (file: string) =>
+        `Let’s Encrypt 인증서는 자동으로 갱신됩니다. ${file} 파일이 certbot renew를 실행합니다.`,
+      offBody:
+        '여기에는 Let’s Encrypt 인증서를 갱신하는 것이 없습니다. certbot renew가 실행되지 않으면 90일 뒤에 만료됩니다.',
+      rootCrontab:
+        'Davish는 root 없이 이 상태를 읽으므로 root 자신의 crontab에 있는 줄은 보이지 않습니다. 확실히 하려면 갱신을 테스트하세요.',
+      unknownBody:
+        '이 서버에는 systemd도 /etc/cron.d도 없어 Davish가 갱신 상태를 알거나 설정할 수 없습니다. 서버가 쓰는 cron에 certbot renew를 추가하세요.',
+      enableTimer: 'certbot이 설치한 타이머를 터미널에서 켭니다:',
+      enableCron:
+        '하루 두 번 certbot renew를 실행하는 cron 파일을 터미널에서 씁니다. 이미 있는 파일은 절대 바꾸지 않습니다:',
+      dryRunHint:
+        '갱신 테스트는 터미널에서 Let’s Encrypt 테스트 서버에 요청하며, 인증서는 바뀌지 않습니다.',
+      dryRun: '갱신 테스트',
+      enable: '자동 갱신 켜기',
+      close: '닫기',
+    },
     ssl: {
       open: 'HTTPS 켜기…',
       title: 'HTTPS 켜기',
@@ -3482,6 +4424,7 @@ const ko = {
       },
       upstream: '프록시 대상',
       upstreamHint: 'host:port 또는 URL. 예: 127.0.0.1:3000',
+      https: '사이트를 만든 뒤 HTTPS 켜기(Let’s Encrypt)',
       websocket: 'WebSocket 연결 전달',
       root: '폴더',
       rootHint: '없으면 만듭니다.',
@@ -3587,6 +4530,8 @@ const ko = {
   errors: {
     INTERNAL: '문제가 발생했습니다.',
     CONN_HOSTKEY_CHANGED: '서버의 호스트 키가 변경되었습니다. 보호를 위해 연결을 거부했습니다.',
+    CONN_HOSTKEY_OPENSSH:
+      'OpenSSH known_hosts가 이 서버의 키를 거부했습니다. 호스트에 다른 키가 저장되어 있거나 이 키가 @revoked로 표시되어 있습니다. 로그에 해당 줄이 나옵니다. 서버를 다시 설치했다면 ssh-keygen -R로 이전 항목을 지운 뒤 다시 연결하세요.',
     CONN_AUTH_FAILED: '인증에 실패했습니다. 사용자, 키 또는 비밀번호를 확인하세요.',
     CONN_HOSTKEY_UNKNOWN: '연결한 적이 없는 서버입니다. 호스트 키를 확인하고 수락하세요.',
     CONN_UNREACHABLE: '서버에 접속하지 못했습니다. 호스트, 포트, 네트워크를 확인하세요.',
@@ -3604,10 +4549,18 @@ const ko = {
       '컨테이너에 연결할 수 없습니다. Docker(또는 sbx)가 설치되어 실행 중이고 컨테이너가 시작되었는지 확인하세요.',
     SFTP_UNAVAILABLE:
       '서버는 연결되었지만 SFTP를 시작하지 않았습니다. Davish는 파일을 읽고 쓸 때 SFTP를 사용합니다. 서버의 SSH 설정에서 SFTP를 켜세요(QNAP NAS: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
+    SFTP_ONLY: 'SFTP만: Davish는 이 서버에서 명령을 실행하지 않습니다.',
+    SFTP_DIR_NONEMPTY: 'SFTP만: 내용이 있는 폴더는 지울 수 없습니다. 안의 파일부터 지우세요.',
+    RDP_UNSUPPORTED: '이 컴퓨터에서는 원격 데스크톱을 아직 열 수 없습니다.',
+    RDP_CLIENT_MISSING: '원격 데스크톱 연결(mstsc) 또는 FreeRDP(xfreerdp)를 찾지 못했습니다.',
+    RDP_PASSWORD_NEEDED:
+      'Linux에서는 이 서버의 암호를 저장하세요. 그렇지 않으면 FreeRDP가 답을 기다리는데, Davish는 답할 수 없습니다.',
     CONN_AGENT_SIGN_TIMEOUT:
       'SSH 에이전트가 시간 안에 로그인에 서명하지 않았습니다. 키 사용 확인을 요청하는 경우(Bitwarden은 "Confirm SSH key usage"를 표시) 해당 창에서 승인한 뒤 다시 연결하세요.',
     CONN_AGENT_SIGN_FAILED:
       'SSH 에이전트가 로그인에 서명하지 않았습니다. 거부했거나, 키 확인을 기다리는 동안 연결을 닫았습니다. 확인 요청을 찾아보고(나타나지 않으면 에이전트가 Davish를 인식하지 못했을 수 있습니다) 에이전트 자체 로그를 확인한 뒤 다시 연결하세요.',
+    CONN_LOGIN_CHECK_TIMEOUT:
+      '서버가 링크에서 로그인을 완료하라고 요청했지만 5분 안에 완료되지 않았습니다. 다시 연결한 뒤 브라우저에서 완료하세요.',
     CONN_PROXY_UNCONFIRMED: '프록시 명령을 아직 확인하지 않았습니다.',
     TERM_CLOSED: '터미널 세션이 닫혔습니다.',
     FS_PERMISSION_DENIED: '권한이 거부되었습니다.',
@@ -3615,8 +4568,12 @@ const ko = {
     FS_TOO_LARGE: '파일이 너무 커서 바로 열 수 없습니다. 대신 다운로드하세요.',
     FS_STALE: '확인한 이후에 파일이나 폴더가 변경되었습니다. 다시 시도하세요.',
     FS_CHANGED: '파일을 연 이후에 서버에서 파일이 변경되었습니다.',
+    FS_REPLACED:
+      'Davish가 파일을 제자리에 놓는 동안 누군가 파일을 교체했으므로 보낸 내용이 들어 있지 않을 수 있습니다. 이 폴더를 변경할 수 있는 다른 사용자가 누구인지 확인하세요.',
     FS_PROTECTED:
       'Davish는 이 작업을 root로 하지 않습니다. 경로가 시스템의 중요한 부분이거나, 다른 사용자가 소유했거나 쓸 수 있는 링크나 폴더를 거치므로 그 사용자가 root의 작업 대상을 바꿀 수 있습니다. 확실하다면 터미널에서 sudoedit나 sudo를 사용하세요.',
+    FS_SHARED_FOLDER:
+      '다른 사용자가 이 폴더나 이 폴더로 가는 경로에서 항목 이름을 바꿀 수 있으므로 Davish는 그곳에 폴더를 만들지 않습니다. 그 사용자가 Davish가 쓰는 내용을 다른 곳으로 보낼 수 있기 때문입니다. 파일을 하나씩 업로드하거나 복사하거나, 나만 변경할 수 있는 폴더에 넣으세요.',
     CMD_NEEDS_ROOT: '이 명령은 root 권한이 필요합니다.',
     CMD_MISSING: '이 작업에 필요한 프로그램이 서버에 없습니다(예: zip).',
     CMD_TOO_OLD:
@@ -3624,6 +4581,11 @@ const ko = {
     CMD_FAILED: '서버에서 명령이 실패했습니다.',
     CMD_TIMEOUT:
       '서버가 제때 응답하지 않아 Davish가 기다리기를 중단했습니다. 다시 시도하거나 터미널을 열어 명령이 멈추는지 확인하세요(예: Docker가 응답하지 않음).',
+    OLLAMA_NO_FORWARDING:
+      '이 서버의 SSH가 포트 전달(AllowTcpForwarding)을 허용하지 않아 Ollama 앱을 쓸 수 없습니다.',
+    OLLAMA_UNREACHABLE: '서버의 그 주소에서 응답이 없습니다. Ollama가 그 포트에서 실행 중인가요?',
+    OLLAMA_NOT_OLLAMA: '그 주소에서 무언가 응답하지만 Ollama가 아닙니다.',
+    OLLAMA_FAILED: 'Ollama가 거부했습니다.',
     DOCKER_DOWN: '서버에서 Docker가 실행 중이 아닙니다(dockerd가 응답하지 않음).',
     INVALID_INPUT: '입력값이 올바르지 않습니다.',
     NOT_FOUND: '찾을 수 없습니다.',
@@ -3643,6 +4605,7 @@ const ko = {
     GIT_REMOTE_FAILED: '원격 저장소에 접속하지 못했습니다.',
     UPDATE_UNAVAILABLE: '업데이트를 확인하지 못했습니다(GitHub가 응답하지 않음).',
     UPDATE_UNSIGNED: '이 릴리스는 자동 업데이트용 서명이 없습니다. 릴리스 페이지에서 내려받으세요.',
+    UPDATE_VERSION_MISMATCH: '이 릴리스의 파일은 다른 버전용이라 Davish가 설치하지 않았습니다.',
     UPDATE_BAD_SIGNATURE:
       '내려받은 파일이 서명과 일치하지 않아 설치하지 않았습니다. 릴리스 페이지에서 내려받으세요.',
     UPDATE_NO_WRITE:
@@ -3665,6 +4628,18 @@ const ko = {
       '변경 후 키 로그인이 되지 않아 Davish가 되돌렸습니다. 비밀번호 로그인이 여전히 꺼져 있으면 /etc/ssh/sshd_config.d/00-davish-no-password.conf를 삭제하고 sshd를 다시 불러오세요.',
     INVENTORY_YAML_UNSUPPORTED:
       '이 인벤토리는 YAML(또는 JSON) 형식입니다. Davish는 아직 INI 인벤토리만 읽습니다.',
+    IMPORT_CONFIG_ENCRYPTED:
+      'Tabby가 이 설정을 볼트로 암호화했습니다. 가져오려면 Tabby의 볼트 설정에서 설정 암호화를 끄세요.',
+    IMPORT_CONFIG_OLD:
+      '이 Tabby 설정은 오래된 버전의 것입니다. 최신 Tabby에서 한 번 연 다음 가져오세요.',
+    IMPORT_FORMAT_UNKNOWN: 'Davish에서 가져올 수 없는 파일입니다.',
+    IMPORT_PASSPHRASE_NEEDED: '이 내보내기는 암호화되어 있습니다. 암호문구를 입력하세요.',
+    IMPORT_PASSPHRASE_WRONG: '암호문구가 틀렸거나 파일이 손상되었습니다.',
+    IMPORT_PASSWORDS_NOT_SAVED:
+      '서버는 추가되었지만 비밀번호를 키체인에 저장하지 못했습니다. 연결할 때 Davish가 물어봅니다.',
+    IMPORT_FILE_NEWER:
+      '이 파일은 더 새로운 Davish에서 만들어졌습니다. Davish를 업데이트한 뒤 여세요.',
+    EXPORT_PASSPHRASE_WEAK: '암호문구는 8자 이상이어야 합니다.',
     INVENTORY_SCRIPT_UNSUPPORTED:
       '이 인벤토리는 스크립트입니다. Davish는 실행하지 않습니다. INI 인벤토리 파일을 선택하세요.',
     UPDATE_DOWNLOAD_FAILED:

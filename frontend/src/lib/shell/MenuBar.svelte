@@ -1,19 +1,22 @@
 <script lang="ts">
   import { formatClock } from '../format'
   import { lang, t } from '../i18n'
+  import { bindings } from '../keys/bindings.svelte'
   import { LOCAL_ID, metrics } from '../stores/metrics.svelte'
   import { servers } from '../stores/servers.svelte'
   import { ui } from '../stores/ui.svelte'
   import Icon from '../ui/Icon.svelte'
   import MenuDropdown from './MenuDropdown.svelte'
-  import { buildMenus } from './menuModel.svelte'
+  import { buildMenus, openApp } from './menuModel.svelte'
   import NotificationMenu from './NotificationMenu.svelte'
   import { toggleMaximizeWindow } from '../api/runtime'
-  import { hasNativeTrafficLights, needsWindowControls, shortcut } from './platform'
+  import { hasNativeTrafficLights, needsWindowControls } from './platform'
   import ServerPicker from './ServerPicker.svelte'
+  import { mascotFor } from '../mascot/mood'
   import MenuStat from './MenuStat.svelte'
   import { statViews } from './menuStats'
   import { settings } from '../stores/settings.svelte'
+  import { syncDot } from '../stores/syncDot.svelte'
   import SystemMenu from './SystemMenu.svelte'
   import WindowControls from './WindowControls.svelte'
 
@@ -27,14 +30,21 @@
   }
   // Only a connected server is watched, so a reconnect starts a fresh
   // collector and the server's numbers disappear while it is unreachable.
-  const serverId = $derived(servers.active?.state === 'connected' ? servers.active.id : '')
+  const serverId = $derived(
+    servers.active?.state === 'connected' &&
+      servers.active.protocol !== 'sftp' &&
+      servers.active.protocol !== 'rdp'
+      ? servers.active.id
+      : '',
+  )
   // Until then the bar shows the computer Davish runs on, said so beside
   // the numbers (ADR 0037).
   const local = $derived(!serverId)
   const watchedId = $derived(serverId || LOCAL_ID)
   const m = $derived(watchedId ? metrics.latest(watchedId) : undefined)
   const hist = $derived(watchedId ? metrics.history(watchedId) : [])
-  const views = $derived(m ? statViews(settings.menubarStats, m) : [])
+  const views = $derived(m ? statViews(settings.menubarStats, m, settings.menubarOrder) : [])
+  const mascots = $derived(settings.menubarMascots)
 
   $effect(() => {
     const timer = setInterval(() => (now = new Date()), 1000)
@@ -84,19 +94,32 @@
           <span class="local" title={t.menubar.localTitle}>{t.menubar.local}</span>
         {/if}
         {#each views as view (view.id)}
-          <MenuStat {view} history={hist} end={m.at} />
+          <MenuStat {view} history={hist} end={m.at} mascot={mascotFor(mascots, view.id)} />
         {/each}
       </div>
     {/if}
     <button
       class="mbtn search"
-      aria-label={t.menubar.search(shortcut('K'))}
-      title={t.menubar.search(shortcut('K'))}
+      aria-label={t.menubar.search(bindings.label('global.spotlight'))}
+      title={t.menubar.search(bindings.label('global.spotlight'))}
       aria-expanded={ui.spotlight}
       onclick={() => ui.toggleSpotlight()}
     >
       <Icon name="search" size={15} />
     </button>
+    {#if syncDot.state}
+      <button
+        class="mbtn syncdot"
+        aria-label={t.menubar.sync[syncDot.state]}
+        title={t.menubar.sync[syncDot.state]}
+        onclick={() => {
+          ui.settingsPane = 'account'
+          openApp('settings')
+        }}
+      >
+        <span class="dot" aria-hidden="true"></span>
+      </button>
+    {/if}
     <NotificationMenu />
     <span class="clock">{formatClock(now, t.menubar)}</span>
     {#if needsWindowControls}<WindowControls />{/if}
@@ -145,12 +168,15 @@
     opacity: var(--backdrop-nudge, 1);
   }
 
+  /* Drawn over the bottom border and just below it, never inside the bar:
+     3px inside it covered the names under the readings. */
   .env {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: -1px;
-    height: 3px;
+    bottom: -2px;
+    height: 2px;
+    opacity: 0.8;
     pointer-events: none;
   }
 
@@ -214,6 +240,14 @@
   .stats,
   .clock {
     --wails-draggable: drag;
+  }
+
+  /* One color only: something about sync needs a look. */
+  .syncdot .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--warn);
   }
 
   .menubar :global(.mbtn) {

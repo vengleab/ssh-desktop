@@ -1,5 +1,9 @@
 // The nginx calls, or demo data in the plain browser preview.
 import {
+  nginxContainerFile,
+  nginxContainerList,
+  nginxContainerReload,
+  nginxContainerTest,
   nginxCreate,
   nginxEdit,
   nginxList,
@@ -22,8 +26,13 @@ import {
   type SiteEdit,
   type TogglePlan,
 } from '../../lib/api/nginx'
+import { nginxRenewStatus, type Renew } from '../../lib/api/renew'
 import { hasRuntime } from '../../lib/api/runtime'
 import {
+  mockContainerFile,
+  mockContainerList,
+  mockContainerReload,
+  mockContainerTest,
   mockCreate,
   mockEdit,
   mockList,
@@ -55,8 +64,13 @@ export const backend = hasRuntime
       planCreate: nginxPlanCreate,
       create: nginxCreate,
       planSSL: nginxPlanSSL,
+      renewStatus: nginxRenewStatus,
       planEdit: nginxPlanEdit,
       edit: nginxEdit,
+      containerList: nginxContainerList,
+      containerFile: nginxContainerFile,
+      containerTest: nginxContainerTest,
+      containerReload: nginxContainerReload,
     }
   : {
       list: (_serverID: string) => mockList(),
@@ -74,8 +88,21 @@ export const backend = hasRuntime
       planCreate: (_serverID: string, site: NewSite, config: string) =>
         mockPlanCreate(site, config),
       create: (_serverID: string, _site: NewSite, plan: CreatePlan) => mockCreate(plan),
+      renewStatus: (_serverID: string): Promise<Renew> =>
+        Promise.resolve({
+          certbot: true,
+          state: 'timer',
+          timer: 'certbot.timer',
+          next: 'Fri 2026-12-18 21:43:07 UTC',
+          dryRun: 'sudo certbot renew --dry-run',
+        }),
       planSSL: (_serverID: string, names: string[], redirect: boolean) =>
         mockPlanSSL(names, redirect),
       planEdit: (_serverID: string, path: string, edit: SiteEdit) => mockPlanEdit(path, edit),
       edit: (_serverID: string, _edit: SiteEdit, plan: EditPlan) => mockEdit(plan),
+      containerList: (_serverID: string, name: string) => mockContainerList(name),
+      containerFile: (_serverID: string, _name: string, path: string) => mockContainerFile(path),
+      containerTest: (_serverID: string, _name: string) => mockContainerTest(),
+      containerReload: (_serverID: string, _container: string, command: string) =>
+        mockContainerReload(command),
     }

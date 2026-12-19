@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { bindings, titled } from '../../lib/keys/bindings.svelte'
+  import { useCommands } from '../../lib/keys/handlers.svelte'
   import { useAppMenu } from '../../lib/shell/menus.svelte'
   import { untrack } from 'svelte'
 
@@ -302,7 +304,24 @@
     void findRepos()
   }
 
-  useAppMenu(() => [{ label: `${t.git.addFolder}…`, run: () => (editingFolders = true) }], refresh)
+  useAppMenu(
+    () => [
+      {
+        label: `${t.git.addFolder}…`,
+        command: 'git.addFolder',
+        run: () => (editingFolders = true),
+        disabled: !connected,
+      },
+    ],
+    refresh,
+  )
+
+  // No keys by default; as the clone button and the "+" menu beside it, while enabled.
+  useCommands({
+    'git.clone': { run: () => (cloneMode = 'clone'), when: () => connected },
+    'git.init': { run: () => (cloneMode = 'init'), when: () => connected },
+    'git.setRemote': { run: () => (cloneMode = 'remote'), when: () => connected && !!repo },
+  })
 </script>
 
 <FilterShell
@@ -336,36 +355,46 @@
     {/if}
   {/snippet}
   {#snippet actions()}
-    <button
-      class="tool"
-      aria-label={t.git.addFolder}
-      title={t.git.addFolder}
-      disabled={!connected}
-      onclick={() => (editingFolders = true)}
-    >
-      <Icon name="plus" size={15} strokeWidth={2.2} />
-    </button>
-    <button
-      class="tool"
-      aria-label={t.git.clone.title.clone}
-      title={t.git.clone.title.clone}
-      disabled={!connected}
-      onclick={() => (cloneMode = 'clone')}
-    >
-      <Icon name="download" size={15} strokeWidth={2.2} />
-    </button>
-    <ActionMenu
-      tool
-      label={t.git.clone.more}
-      actions={[
-        { label: t.git.clone.title.init, disabled: !connected, run: () => (cloneMode = 'init') },
-        {
-          label: t.git.clone.title.remote,
-          disabled: !connected || !repo,
-          run: () => (cloneMode = 'remote'),
-        },
-      ]}
-    />
+    <div class="btn-group">
+      <button
+        type="button"
+        class="btn-sm"
+        title={titled(t.git.addFolder, 'git.addFolder')}
+        disabled={!connected}
+        onclick={() => (editingFolders = true)}
+      >
+        <Icon name="plus" size={13} />
+        {t.git.addFolder}
+      </button>
+      <button
+        type="button"
+        class="btn-sm"
+        title={titled(t.git.clone.title.clone, 'git.clone')}
+        disabled={!connected}
+        onclick={() => (cloneMode = 'clone')}
+      >
+        <Icon name="download" size={13} />
+        {t.git.clone.button}
+      </button>
+      <ActionMenu
+        small
+        label={t.git.clone.more}
+        actions={[
+          {
+            label: t.git.clone.title.init,
+            keys: bindings.label('git.init'),
+            disabled: !connected,
+            run: () => (cloneMode = 'init'),
+          },
+          {
+            label: t.git.clone.title.remote,
+            keys: bindings.label('git.setRemote'),
+            disabled: !connected || !repo,
+            run: () => (cloneMode = 'remote'),
+          },
+        ]}
+      />
+    </div>
   {/snippet}
   {#snippet placeholder()}
     {#if !connected}

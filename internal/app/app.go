@@ -27,10 +27,13 @@ import (
 	"davish/internal/fleet"
 	"davish/internal/fs"
 	"davish/internal/git"
+	"davish/internal/keybindings"
 	"davish/internal/localmon"
 	"davish/internal/lock"
 	"davish/internal/logs"
+	"davish/internal/media"
 	"davish/internal/nginx"
+	"davish/internal/ollama"
 	"davish/internal/packages"
 	"davish/internal/ports"
 	"davish/internal/security"
@@ -39,6 +42,8 @@ import (
 	"davish/internal/store"
 	"davish/internal/sudo"
 	"davish/internal/svc"
+	davsync "davish/internal/sync"
+	"davish/internal/sync/engine"
 	"davish/internal/sysmon"
 	"davish/internal/term"
 	"davish/internal/transfer"
@@ -53,14 +58,18 @@ type App struct {
 	// nil until Startup, and EventsEmit aborts the process on any other ctx.
 	wails atomic.Pointer[context.Context]
 
-	store     *store.Store
-	settings  *store.Settings
-	wallpaper *wallpaper.Store
-	secrets   *store.Secrets
-	conns     *conn.Manager
+	store       *store.Store
+	settings    *store.Settings
+	wallpaper   *wallpaper.Store
+	keybindings *keybindings.Store
+	secrets     *store.Secrets
+	conns       *conn.Manager
+	// hostKeys are the keys Davish pinned, read for the Actions known_hosts.
+	hostKeys  *conn.HostKeys
 	terms     *term.Service
 	sysmon    *sysmon.Service
 	files     *fs.Service
+	media     *media.Server
 	transfers *transfer.Service
 	audit     *audit.Log
 	shortcuts *shortcut.Service
@@ -77,6 +86,7 @@ type App struct {
 	fleet     *fleet.Service
 	git       *git.Service
 	databases *database.Service
+	ollama    *ollama.Service
 	ports     *ports.Lister
 	tunnels   *ports.Tunnels
 	browser   *ports.Browser
@@ -84,6 +94,14 @@ type App struct {
 	security  *security.Service
 	updates   *update.Service
 	diag      *diag.Service
+	// sync is the davish.app sign-in; idle unless sync is turned on.
+	sync *davsync.Auth
+	// syncKeys turns sync on and unlocks it on this computer.
+	syncKeys *davsync.Keys
+	// syncLink links this computer with the account the first time.
+	syncLink *davsync.Linking
+	// syncer runs the background engine once this computer can sync.
+	syncer *davsync.Syncer
 	// logFile is the app log, nil when it could not be opened.
 	logFile *applog.Writer
 	log     *slog.Logger
@@ -92,6 +110,31 @@ type App struct {
 	version      string
 	// webviewGPU is the Linux webview's GPU policy, empty elsewhere.
 	webviewGPU string
+}
+
+// lockOptions adds what seals the saved passwords to the lock's options. The
+// lock calls ServerIDs with its mutex held, so it reads the server store and
+// never the lock.
+func lockOptions(st *store.Store, secrets *store.Secrets, o lock.Options) lock.Options {
+	o.Sealer = secrets
+	o.ServerIDs = func() ([]string, error) {
+		servers, err := st.Servers(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, len(servers))
+		for i, s := range servers {
+			ids[i] = s.ID
+		}
+		// The saved credentials' secrets are sealed like the servers'
+		// (ADR 0045).
+		creds, err := st.CredentialSecretIDs(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		return append(ids, creds...), nil
+	}
+	return o
 }
 
 // New wires the services with their config under os.UserConfigDir()/davish.
@@ -115,10 +158,18 @@ func New(version string) (*App, error) {
 		func() error {
 			a.databases.ForgetLogins()
 			return a.store.ForgetSecrets(context.Background())
-		}, lock.Options{})
+		}, lockOptions(a.store, a.secrets, lock.Options{EndSessions: a.endSessions, MarkerPath: filepath.Join(dir, "lock.on")}))
 	a.settings = store.NewSettings(dir, log)
 	a.wallpaper = wallpaper.New(dir)
-	hostKeys := conn.NewHostKeys(filepath.Join(dir, "known_hosts"))
+	a.keybindings = keybindings.New(dir)
+	// OpenSSH's files are read-only second sources for host keys.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = ""
+	}
+	hostKeys := conn.NewHostKeys(filepath.Join(dir, "known_hosts"), opensshKnownHosts(goruntime.GOOS, home)...)
+	hostKeys.LogTo(log)
+	a.hostKeys = hostKeys
 	a.conns = conn.NewManager(a.store, a.secrets, hostKeys, emitter{a}, log, conn.Options{})
 	a.terms = term.New(a.conns, emitter{a}, log)
 	a.sysmon = sysmon.New(a.conns, emitter{a}, log, sysmon.Options{Local: localmon.New()})
@@ -126,6 +177,7 @@ func New(version string) (*App, error) {
 	runner := audit.NewRunner(a.conns, a.audit)
 	runner.LogTo(log)
 	a.files = fs.New(a.conns, runner, log)
+	a.media = media.New(a.conns, a.lock, log)
 	// The emitter passes it every event, so it forgets a password when the
 	// session ends.
 	a.sudo = sudo.New(runner)
@@ -139,6 +191,7 @@ func New(version string) (*App, error) {
 	a.cron.UseRoot(a.sudo)
 	a.nginx = nginx.New(runner, a.conns, emitter{a})
 	a.nginx.UseRoot(a.sudo)
+	a.nginx.UseEngine(a.docker)
 	a.keys = sshkeys.New(a.conns, runner)
 	a.packages = packages.New(runner, emitter{a})
 	a.fleet = fleet.New(a.terms, a.audit, emitter{a}, log)
@@ -147,6 +200,9 @@ func New(version string) (*App, error) {
 	a.databases = database.New(runner)
 	a.databases.UseRoot(a.sudo)
 	a.databases.UseLogins(a.secrets)
+	a.databases.UseServerFiles(a.files)
+	a.ollama = ollama.New(a.conns, runner, a.audit, emitter{a}, ollama.Options{})
+	a.ollama.UseRoot(a.sudo)
 	// The app replaced by the last update is no longer needed.
 	update.Cleanup(goruntime.GOOS, os.Executable)
 	a.updates = update.New(version, emitter{a}, log, update.Options{})
@@ -165,6 +221,17 @@ func New(version string) (*App, error) {
 	if a.transfers, err = transfer.New(a.conns, emitter{a}, log, transfer.Options{}); err != nil {
 		return nil, err
 	}
+	a.sync = a.newSyncAuth()
+	a.syncKeys = davsync.NewKeys(a.sync)
+	a.syncLink = davsync.NewLinking(davsync.LinkingConfig{
+		Auth: a.sync, Keys: a.syncKeys, Dir: dir,
+		Store: a.store, Settings: a.settings, Secrets: a.secrets, Log: log,
+	})
+	a.syncer = davsync.NewSyncer(davsync.SyncerConfig{
+		Auth: a.sync, Keys: a.syncKeys, Dir: dir, Store: a.store, Settings: a.settings, Secrets: a.secrets, Log: log,
+		Emit:    func(s engine.Status) { emitter{a}.Emit("sync:engine", s) },
+		Deleted: func(d []engine.Deletion) { emitter{a}.Emit("sync:deleted", d) },
+	})
 	return a, nil
 }
 
@@ -177,15 +244,30 @@ func (a *App) Startup(ctx context.Context) {
 
 // Shutdown is called by Wails before the process exits.
 func (a *App) Shutdown(_ context.Context) {
+	a.syncer.Stop()
+	a.sync.Close()
 	a.lock.Close()
 	a.sysmon.Close()
 	a.logs.Close()
 	a.transfers.Close()
+	a.ollama.Close()
 	a.fleet.StopAll()
 	a.terms.CloseAll()
 	a.tunnels.Close()
 	a.browser.Close()
 	a.conns.Close()
+}
+
+// endSessions closes what a locked Davish left open: connections, shells,
+// tunnels, Browser proxies and fleet runs. "Forgot password?" runs it
+// before it unlocks, or the person resetting would get back every root
+// shell that was open. The services stay usable, unlike at Shutdown.
+func (a *App) endSessions() {
+	a.fleet.StopAll()
+	a.terms.CloseAll()
+	a.tunnels.Close()
+	a.browser.Close()
+	a.conns.DisconnectAll()
 }
 
 // ErrorFormatter turns binding errors into what the frontend reads, and
@@ -217,9 +299,13 @@ func ErrorFormatter(a *App) func(error) any {
 type emitter struct{ a *App }
 
 func (e emitter) Emit(name string, payload any) {
-	// A dropped connection or a locked app wipes sudo passwords.
+	// A dropped connection or a locked app wipes sudo passwords and the
+	// Viewer's media tokens.
 	if e.a.sudo != nil {
 		e.a.sudo.Observe(name, payload)
+	}
+	if e.a.media != nil {
+		e.a.media.Observe(name, payload)
 	}
 	if ctx := e.a.wails.Load(); ctx != nil {
 		runtime.EventsEmit(*ctx, name, payload)
@@ -243,4 +329,18 @@ func LogInfo(a *App, msg string, args ...any) {
 // method, so Wails does not bind it.
 func InitAgentEnv(a *App) {
 	conn.InitAgentEnv(a.log)
+}
+
+// opensshKnownHosts lists OpenSSH's known_hosts files on goos: the user's,
+// and the system-wide one where it has a fixed place. Windows has none: a
+// path without a drive letter names a folder on whatever drive is current.
+func opensshKnownHosts(goos, home string) []string {
+	var files []string
+	if home != "" {
+		files = append(files, filepath.Join(home, ".ssh", "known_hosts"))
+	}
+	if goos != "windows" {
+		files = append(files, "/etc/ssh/ssh_known_hosts")
+	}
+	return files
 }

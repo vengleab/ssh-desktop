@@ -21,6 +21,8 @@ import (
 	"davish/internal/app"
 	"davish/internal/conn"
 	"davish/internal/perf"
+	"davish/internal/platform"
+	"davish/internal/profile"
 	"davish/internal/store"
 )
 
@@ -46,6 +48,12 @@ func main() {
 	if conn.RunAgentProxy(os.Args) {
 		return
 	}
+	// A mistyped DAVISH_PROFILE must not fall back to the default profile's
+	// servers and keychain.
+	if err := profile.Check(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	// WebKit reads these while creating the webview, so they have to be set
 	// before wails.Run. A missing config dir just leaves the defaults.
 	if dir, err := store.DefaultDir(); err == nil {
@@ -70,6 +78,17 @@ func main() {
 	}
 	app.InitAgentEnv(a)
 	if runtime.GOOS == "linux" {
+		// Which session the window opens in: a report of a window that
+		// never shows starts here. Only whether each is set, not its value.
+		app.LogInfo(a, "linux display", "session", os.Getenv("XDG_SESSION_TYPE"),
+			"x11", os.Getenv("DISPLAY") != "", "wayland", os.Getenv("WAYLAND_DISPLAY") != "",
+			"gdk_backend", os.Getenv("GDK_BACKEND"))
+		if !generatingBindings && !platform.DisplayKnown(os.Getenv) {
+			// GTK would panic with "failed to init GTK" (#471).
+			app.LogInfo(a, "no graphical session, not starting")
+			fmt.Fprintln(os.Stderr, platform.NoDisplay)
+			os.Exit(1)
+		}
 		// A blank-window report starts from this line in the app log.
 		app.LogInfo(a, "linux webview gpu", "policy", gpu.Policy, "reason", gpu.Reason)
 		// The Auto performance check offers Light when the CPU paints.
@@ -77,7 +96,7 @@ func main() {
 	}
 
 	err = wails.Run(&options.App{
-		Title:     "Davish",
+		Title:     windowTitle(),
 		Width:     1280,
 		Height:    800,
 		MinWidth:  960,
@@ -103,6 +122,10 @@ func main() {
 		Menu:             appMenu(),
 		AssetServer: &assetserver.Options{
 			Assets: assets,
+			// Pictures the Viewer shows, read from the server over SFTP. A
+			// middleware rather than the Handler, which only sees what the
+			// assets (or, under wails dev, the Vite server) do not answer.
+			Middleware: app.MediaMiddleware(a),
 		},
 		BackgroundColour: &options.RGBA{R: 205, G: 215, B: 234, A: 255},
 		// Files dropped from the OS upload into the Files window under the
@@ -152,4 +175,12 @@ func webviewPolicy(p string) linux.WebviewGpuPolicy {
 	default:
 		return linux.WebviewGpuPolicyNever
 	}
+}
+
+// windowTitle names the profile, so two copies side by side can be told apart.
+func windowTitle() string {
+	if n := profile.Name(); n != "" {
+		return "Davish (" + n + ")"
+	}
+	return "Davish"
 }

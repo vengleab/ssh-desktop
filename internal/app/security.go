@@ -7,6 +7,9 @@ import (
 
 // SecurityReport reads SSH logins, failed attempts, ufw and fail2ban.
 func (a *App) SecurityReport(serverID string) (security.Report, error) {
+	if err := a.lock.Check(); err != nil {
+		return security.Report{}, err
+	}
 	return a.security.Report(a.ctx, serverID)
 }
 
@@ -27,6 +30,9 @@ func (a *App) SecurityApply(serverID, action, ip, command string) error {
 // SecurityPasswordStatus is what sshd does about password logins and
 // whether turning them off is safe to offer.
 func (a *App) SecurityPasswordStatus(serverID string) (security.PasswordStatus, error) {
+	if err := a.lock.Check(); err != nil {
+		return security.PasswordStatus{}, err
+	}
 	srv, err := a.store.Server(a.ctx, serverID)
 	if err != nil {
 		return security.PasswordStatus{}, err
@@ -55,4 +61,18 @@ func (a *App) SecurityEnablePassword(serverID, command string) error {
 		return err
 	}
 	return a.security.EnablePassword(a.change(), serverID, command)
+}
+
+// SecurityPlanUnban gives the command that lifts ip's ban in a fail2ban
+// jail, any jail (#325).
+func (a *App) SecurityPlanUnban(jail, ip string, root bool) (security.Plan, error) {
+	return security.PlanUnban(jail, ip, root)
+}
+
+// SecurityUnban runs the command SecurityPlanUnban gave, once confirmed.
+func (a *App) SecurityUnban(serverID, jail, ip, command string) error {
+	if err := a.lock.Check(); err != nil {
+		return err
+	}
+	return a.security.Unban(a.change(), serverID, jail, ip, command)
 }

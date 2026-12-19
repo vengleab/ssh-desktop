@@ -1,13 +1,13 @@
 <script lang="ts">
   import { serverAddress } from '../api/servers'
   import { t } from '../i18n'
+  import { bindings } from '../keys/bindings.svelte'
   import { type ConnState, type Server, servers } from '../stores/servers.svelte'
   import { ui } from '../stores/ui.svelte'
   import { openServers } from '../wm/intents.svelte'
   import Icon from '../ui/Icon.svelte'
   import OsIcon from '../ui/OsIcon.svelte'
   import TagChip from '../ui/TagChip.svelte'
-  import { shortcut } from './platform'
   import Popover from './Popover.svelte'
   import { activeFilter, matchesTag, tagGroups } from './tags'
   import { displayOrder, groupNames, sections } from './groups'
@@ -93,6 +93,7 @@
 {#snippet row(s: Server)}
   {@const i = ordered.indexOf(s)}
   {@const active = s.id === servers.activeId}
+  {@const key = i < 9 ? bindings.label(`servers.select${i + 1}`) : ''}
   <div
     class="row"
     class:dragging={dragging === s.id}
@@ -123,11 +124,13 @@
         <!-- The tag sits by the name so the line below keeps its full width. -->
         <span class="line">
           <span class="name">{s.name}</span>
+          {#if s.protocol === 'sftp'}<span class="proto">{t.servers.overview.sftpOnly}</span>{/if}
+          {#if s.protocol === 'rdp'}<span class="proto">{t.servers.overview.rdp}</span>{/if}
           {#if s.tag}<TagChip tag={s.tag} color={s.color} />{/if}
         </span>
         <span class="sub">{serverAddress(s)}</span>
       </span>
-      {#if i < 9}<span class="sub key">{shortcut(String(i + 1))}</span>{/if}
+      {#if key}<span class="sub key">{key}</span>{/if}
       <!-- The server's own color, when no tag chip is there to carry it. -->
       {#if s.color && !s.tag}<span class="bar" style:background={s.color}></span>{/if}
     </button>
@@ -463,6 +466,16 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
+  }
+
+  .proto {
+    flex-shrink: 0;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.03em;
   }
 
   .sub {

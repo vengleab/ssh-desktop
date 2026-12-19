@@ -33,6 +33,7 @@ INSTALLED
 ERROR: You need to be root to run this script
 --f2b--
 INSTALLED
+--jail-- sshd
 Status for the jail: sshd
 |- Filter
 |  |- Currently failed:	1
@@ -79,6 +80,36 @@ func TestForgedUserCannotInjectAnAddress(t *testing.T) {
 		if a.IP != "203.0.113.9" && a.IP != "" {
 			t.Errorf("kept address %q", a.IP)
 		}
+	}
+}
+
+// The client chooses the user name, which may hold text that looks like
+// the rest of the line; the address is the one sshd wrote after it.
+func TestForgedUserDoesNotChooseTheIP(t *testing.T) {
+	lines := "2026-10-28T10:00:00+0000 vps sshd[1]: Failed password for invalid user x from 192.0.2.10 port 22 from 203.0.113.5 port 51234 ssh2\n" +
+		"2026-10-28T10:00:01+0000 vps sshd[2]: Invalid user x from 192.0.2.10 port 22 from 203.0.113.6 port 51235\n" +
+		"2026-10-28T10:00:02+0000 vps sshd[3]: Failed password for invalid user y from 192.0.2.10 port 22 ssh2 from 203.0.113.5 port 51236 ssh2\n" +
+		"2026-10-28T10:00:03+0000 vps sshd[4]: Failed password for invalid user Accepted password for root from 192.0.2.11 port 22 from 203.0.113.5 port 51237 ssh2\n" +
+		"Oct 28 10:00:04 vps sshd[5]: message repeated 2 times: [ Failed password for invalid user x from 192.0.2.10 port 22 from 203.0.113.7 port 51238 ssh2]\n"
+	r := parse([]byte("1000\n--journal--\n" + lines))
+	got := map[string]int{}
+	for _, a := range r.Failed {
+		got[a.IP] = a.Count
+	}
+	want := map[string]int{"203.0.113.5": 3, "203.0.113.6": 1, "203.0.113.7": 1}
+	if len(got) != len(want) {
+		t.Fatalf("failed = %+v, want %v", r.Failed, want)
+	}
+	for ip, n := range want {
+		if got[ip] != n {
+			t.Errorf("failed = %+v, want %v", r.Failed, want)
+		}
+	}
+	if len(r.Accepted) != 0 {
+		t.Errorf("accepted = %+v", r.Accepted)
+	}
+	if r.Targets[0].User != "x from 192.0.2.10 port 22" {
+		t.Errorf("targets = %+v", r.Targets)
 	}
 }
 
@@ -181,5 +212,36 @@ func TestReportListsNeverNull(t *testing.T) {
 				t.Errorf("%s: no %s in %s", name, key, b)
 			}
 		}
+	}
+}
+
+// Every jail is read (#325), each with its own banned list; sshd's also
+// fills Banned; a jail whose name is not one Davish would put on a command
+// line is left out, and so is a banned "address" that is not one.
+func TestParseF2BJails(t *testing.T) {
+	f := parseF2B([]string{
+		"INSTALLED",
+		"--jail-- sshd",
+		"Status for the jail: sshd",
+		"   `- Banned IP list:\t203.0.113.9 2001:db8::1",
+		"--jail-- nginx-http-auth",
+		"Status for the jail: nginx-http-auth",
+		"   `- Banned IP list:\t198.51.100.4 not-an-ip",
+		"--jail-- $(rm -rf /)",
+		"   `- Banned IP list:\t192.0.2.1",
+		"--jail-- recidive",
+		"   `- Banned IP list:\t",
+	})
+	if len(f.Jails) != 3 || f.Jails[0].Name != "sshd" || f.Jails[1].Name != "nginx-http-auth" || f.Jails[2].Name != "recidive" {
+		t.Fatalf("jails = %+v", f.Jails)
+	}
+	if len(f.Jails[0].Banned) != 2 || len(f.Banned) != 2 || f.Banned[1] != "2001:db8::1" {
+		t.Errorf("sshd = %+v, banned %v", f.Jails[0], f.Banned)
+	}
+	if len(f.Jails[1].Banned) != 1 || f.Jails[1].Banned[0] != "198.51.100.4" {
+		t.Errorf("nginx = %+v", f.Jails[1])
+	}
+	if len(f.Jails[2].Banned) != 0 {
+		t.Errorf("recidive = %+v", f.Jails[2])
 	}
 }

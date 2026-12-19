@@ -5,6 +5,8 @@
   import type { Container } from '../../lib/api/docker'
   import { toUserError } from '../../lib/api/errors'
   import type {
+    NginxContainer,
+    NginxIssue,
     NginxReload,
     NginxSite,
     NginxTest,
@@ -25,13 +27,16 @@
   import NeedsRoot from '../../lib/ui/NeedsRoot.svelte'
   import StatusList, { type StatusItem } from '../../lib/ui/StatusList.svelte'
   import { getWindowContext } from '../../lib/wm/context'
+  import { openFileInEditor, selectRequests } from '../../lib/wm/intents.svelte'
   import { backend as dockerBackend } from '../docker/backend'
   import type { AppProps } from '../types'
   import { backend } from './backend'
-  import { lookForNginx } from './containers'
-  import InContainer from './InContainer.svelte'
+  import ContainerSection from './ContainerSection.svelte'
+  import { fileTarget, lookForNginx, pickContainer } from './containers'
+  import FileDialog from './FileDialog.svelte'
   import ResultDialog from './ResultDialog.svelte'
   import NewSiteDialog from './NewSiteDialog.svelte'
+  import RenewCard from './RenewCard.svelte'
   import SSLDialog from './SSLDialog.svelte'
   import EditSiteDialog from './EditSiteDialog.svelte'
   import RemoveDialog from './RemoveDialog.svelte'
@@ -42,7 +47,9 @@
 
   const ctx = getWindowContext()
 
-  const saved = load('nginx', { filter: 'all' as Filter })
+  // containers: the container last managed on each server, by server ID.
+  const saved = load('nginx', { filter: 'all' as Filter, containers: {} as Record<string, string> })
+  let chosen = $state<Record<string, string>>({ ...saved.containers })
   let filter = $state<Filter>(FILTERS.includes(saved.filter) ? saved.filter : 'all')
   let query = $state('')
   let sites = $state.raw<NginxSite[] | null>(null)
@@ -51,6 +58,12 @@
   let missing = $state(false)
   /** No nginx on the server, but these containers run it: no install offer. */
   let containers = $state.raw<Container[]>([])
+  /** The nginx managed now runs in this container; null for the server's own (#370). */
+  let inContainer = $state.raw<NginxContainer | null>(null)
+  /** The container being read, picked in the sidebar. */
+  let picked = $state<string | null>(null)
+  /** A file of the container shown read-only. */
+  let viewing = $state.raw<{ path: string; line?: number } | null>(null)
   /** The user asked for the install command despite those containers. */
   let installAnyway = $state(false)
   let loading = $state(false)
@@ -60,17 +73,27 @@
   let removing = $state.raw<RemovePlan | null>(null)
   let creating = $state(false)
   let sslNames = $state.raw<string[] | null>(null)
+  /** Bumped on each refresh, so the renewal card reads again. */
+  let renewTick = $state(0)
+  /** A running service Ports or Docker asked to put behind a new site. */
+  let publishing = $state<string | null>(null)
   let editing = $state.raw<NginxSite | null>(null)
   /** The server refused the link change: its sudo form. */
   let toggleSudo = $state('')
   let flash = $state('')
   let reloadCommand = $state<string | null>(null)
+  /** The container reloadCommand runs in, null for the server's own nginx. */
+  let reloadIn: string | null = null
   let result = $state.raw<
     { kind: 'test'; test: NginxTest } | { kind: 'reload'; reload: NginxReload } | null
   >(null)
 
-  $effect(() => save('nginx', { filter }))
+  $effect(() => save('nginx', { filter, containers: chosen }))
 
+  /** No nginx on the server, and the app manages one in a container instead. */
+  const containerMode = $derived(containers.length > 0 && !installAnyway)
+  /** In a container whose config could not be read: nothing to test or reload. */
+  const noTarget = $derived(containerMode && !inContainer)
   const server = $derived(servers.list.find((s) => s.id === win.serverID))
   const connected = $derived(server?.state === 'connected')
   const shown = $derived(sites ? visible(sites, filter, query) : [])
@@ -108,6 +131,7 @@
   const attempt = supersedes()
 
   async function refresh() {
+    renewTick++
     // A retry replaces a load still waiting on the server.
     const current = attempt()
     loading = true
@@ -116,6 +140,8 @@
       error = ''
       missing = false
       containers = []
+      inContainer = null
+      picked = null
     } catch (e) {
       const u = toUserError(e)
       const isMissing = u.code === 'CMD_MISSING'
@@ -123,15 +149,61 @@
       // show for a moment before the container does.
       const found =
         isMissing && current() ? await lookForNginx(() => dockerBackend.list(win.serverID)) : []
-      if (current()) {
-        error = u.message
-        missing = isMissing
-        containers = found
-        if (missing) sites = null
+      if (!current()) return
+      const name = installAnyway ? null : pickContainer(found, picked ?? chosen[win.serverID])
+      containers = found
+      if (name) {
+        // No nginx of its own, but a container runs one: manage that.
+        missing = false
+        await loadContainer(current, name)
+        return
       }
+      error = u.message
+      missing = isMissing
+      inContainer = null
+      if (missing) sites = null
     } finally {
       if (current()) loading = false
     }
+  }
+
+  /** Reads the nginx of the container name, while current is the latest load. */
+  async function loadContainer(current: () => boolean, name: string) {
+    picked = name
+    try {
+      const cfg = await backend.containerList(win.serverID, name)
+      if (!current()) return
+      inContainer = cfg
+      sites = cfg.sites
+      error = ''
+    } catch (e) {
+      if (!current()) return
+      inContainer = null
+      sites = null
+      error = toUserError(e).message
+    }
+  }
+
+  /** Manages the nginx of another container, and remembers it for the server. */
+  async function pick(name: string) {
+    if (name === picked && inContainer) return
+    const current = attempt()
+    chosen = { ...chosen, [win.serverID]: name }
+    selected = null
+    flash = ''
+    loading = true
+    try {
+      await loadContainer(current, name)
+    } finally {
+      if (current()) loading = false
+    }
+  }
+
+  /** Opens a config file: in the Editor where the user can change it, else read-only. */
+  function openFile(path: string, hostPath: string | undefined, line?: number) {
+    const target = fileTarget(path, hostPath, inContainer)
+    if ('editor' in target) openFileInEditor(win.serverID, target.editor, line)
+    else viewing = { path: target.view, line }
   }
 
   async function askToggle(site: NginxSite) {
@@ -192,10 +264,14 @@
   }
 
   async function test() {
+    const c = inContainer
     busy = true
     try {
-      await withSudo(win.serverID, 'sudo nginx -t', async () => {
-        result = { kind: 'test', test: await backend.test(win.serverID) }
+      await withSudo(win.serverID, `sudo ${c ? c.test : 'nginx -t'}`, async () => {
+        const test = c
+          ? await backend.containerTest(win.serverID, c.container)
+          : await backend.test(win.serverID)
+        result = { kind: 'test', test }
       })
     } catch (e) {
       flash = toUserError(e).message
@@ -205,7 +281,8 @@
   }
 
   async function askReload() {
-    reloadCommand = await backend.reloadCommand()
+    reloadIn = inContainer?.container ?? null
+    reloadCommand = inContainer ? inContainer.reload : await backend.reloadCommand()
   }
 
   /** cmd as it runs with sudo: each step as root. */
@@ -217,11 +294,14 @@
 
   async function reload() {
     const cmd = reloadCommand ?? ''
+    const c = reloadIn
     reloadCommand = null
     busy = true
     try {
       await withSudo(win.serverID, asSudo(cmd), async () => {
-        const r = await backend.reload(win.serverID)
+        const r = c
+          ? await backend.containerReload(win.serverID, c, cmd)
+          : await backend.reload(win.serverID)
         result = { kind: 'reload', reload: r }
         if (r.reloaded) flash = ''
       })
@@ -243,6 +323,17 @@
     wasFocused = f
   })
 
+  // Ports or Docker asked for a site in front of a service: offer one.
+  $effect(() => {
+    if (!selectRequests.list.some((r) => r.appId === 'nginx' && r.serverID === win.serverID)) return
+    untrack(() => {
+      const req = selectRequests.take('nginx', win.serverID)
+      if (!req) return
+      publishing = req.key
+      creating = true
+    })
+  })
+
   useAppMenu(
     () => [],
     () => void refresh(),
@@ -262,21 +353,39 @@
   {error}
   onrefresh={() => void refresh()}
 >
+  {#snippet sidebarTop()}
+    {#if connected && containerMode}
+      <ContainerSection
+        serverID={win.serverID}
+        {containers}
+        current={picked}
+        onpick={(name) => void pick(name)}
+        oninstall={() => {
+          installAnyway = true
+          void refresh()
+        }}
+      />
+    {:else if connected && sites !== null}
+      <RenewCard serverID={win.serverID} reload={renewTick} />
+    {/if}
+  {/snippet}
   {#snippet actions()}
-    <button
-      class="tool"
-      aria-label={t.nginx.newSite.open}
-      title={t.nginx.newSite.open}
-      disabled={!connected || busy}
-      onclick={() => (creating = true)}
-    >
-      <Icon name="plus" size={15} strokeWidth={2.4} />
-    </button>
+    {#if !containerMode}
+      <button
+        class="tool"
+        aria-label={t.nginx.newSite.open}
+        title={t.nginx.newSite.open}
+        disabled={!connected || busy}
+        onclick={() => (creating = true)}
+      >
+        <Icon name="plus" size={15} strokeWidth={2.4} />
+      </button>
+    {/if}
     <button
       class="tool"
       aria-label={t.nginx.test}
       title={t.nginx.test}
-      disabled={!connected || busy}
+      disabled={!connected || busy || noTarget}
       onclick={() => void test()}
     >
       <Icon name="check" size={15} strokeWidth={2.4} />
@@ -285,7 +394,7 @@
       class="tool"
       aria-label={t.nginx.reload}
       title={t.nginx.reload}
-      disabled={!connected || busy}
+      disabled={!connected || busy || noTarget}
       onclick={() => void askReload()}
     >
       <Icon name="zap" size={15} strokeWidth={2.2} />
@@ -294,13 +403,6 @@
   {#snippet placeholder()}
     {#if !connected}
       <Empty icon="server" title={t.nginx.offline} hint={t.nginx.offlineHint} />
-    {:else if missing && containers.length > 0 && !installAnyway}
-      <InContainer
-        serverID={win.serverID}
-        {containers}
-        onretry={() => void refresh()}
-        oninstall={() => (installAnyway = true)}
-      />
     {:else if missing}
       <NotInstalled
         serverID={win.serverID}
@@ -338,10 +440,11 @@
         <div class="root"><NeedsRoot serverID={win.serverID} command={toggleSudo} /></div>
       {/if}
       <SiteInspector
-        serverID={win.serverID}
         site={current}
+        container={inContainer}
         {busy}
         {flash}
+        onopen={(s, line) => openFile(s.path, s.hostPath, line)}
         ontoggle={(s) => void askToggle(s)}
         onremove={(s) => void askRemove(s)}
         onreload={() => void askReload()}
@@ -377,7 +480,12 @@
 <NewSiteDialog
   serverID={win.serverID}
   open={creating}
-  onclose={() => (creating = false)}
+  upstreamFor={publishing}
+  onclose={() => {
+    creating = false
+    publishing = null
+  }}
+  onhttps={(names) => (sslNames = names)}
   oncreated={(name, path) => {
     flash = t.nginx.newSite.created(name)
     selected = path
@@ -394,7 +502,20 @@
   }}
 />
 <SSLDialog serverID={win.serverID} names={sslNames} onclose={() => (sslNames = null)} />
-<ResultDialog serverID={win.serverID} {result} onclose={() => (result = null)} />
+<ResultDialog
+  serverID={win.serverID}
+  {result}
+  onopen={(is: NginxIssue) => openFile(is.file ?? '', is.hostPath, is.line)}
+  onclose={() => (result = null)}
+/>
+{#if inContainer}
+  <FileDialog
+    serverID={win.serverID}
+    container={inContainer.container}
+    file={viewing}
+    onclose={() => (viewing = null)}
+  />
+{/if}
 <RemoveDialog
   plan={removing}
   replan={(withCerts) => backend.planRemove(win.serverID, removing!.path, withCerts)}

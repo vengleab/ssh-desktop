@@ -1,23 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  actionForKey,
   blankMenu,
   folderMenu,
   menuFor,
+  needsShell,
   petalsFor,
   renameProblem,
   stemLength,
 } from './actions'
-
-const key = (over: Partial<Parameters<typeof actionForKey>[0]>) => ({
-  key: '',
-  code: '',
-  primary: false,
-  shift: false,
-  alt: false,
-  ...over,
-})
 
 describe('menuFor', () => {
   it('offers the desktop, and ends with what cannot be undone', () => {
@@ -54,7 +45,7 @@ describe('blankMenu', () => {
 
 describe('folderMenu', () => {
   it('opens, opens a terminal and copies the path of a sidebar or path bar folder', () => {
-    expect(folderMenu(true)).toEqual(['open', 'terminal', null, 'desktop', 'copyPath'])
+    expect(folderMenu(true)).toEqual(['open', 'openTab', 'terminal', null, 'desktop', 'copyPath'])
   })
 
   it('does not pin a folder of another server to this desktop', () => {
@@ -70,6 +61,25 @@ describe('folderMenu', () => {
   })
 })
 
+describe('needsShell', () => {
+  it('marks the actions that have no SFTP equivalent', () => {
+    for (const id of ['terminal', 'compress', 'sudoOpen', 'database'] as const) {
+      expect(needsShell(id), id).toBe(true)
+    }
+    for (const id of [
+      'open',
+      'rename',
+      'delete',
+      'download',
+      'copyPath',
+      'editor',
+      'desktop',
+    ] as const) {
+      expect(needsShell(id), id).toBe(false)
+    }
+  })
+})
+
 describe('petalsFor', () => {
   it('fits files and folders', () => {
     expect(petalsFor({ dir: false })).toEqual(['editor', 'rename', 'delete', 'copyPath', 'desktop'])
@@ -80,25 +90,6 @@ describe('petalsFor', () => {
       'compress',
       'desktop',
     ])
-  })
-})
-
-describe('actionForKey', () => {
-  it('maps the shortcuts', () => {
-    expect(actionForKey(key({ key: 'F2' }))).toBe('rename')
-    expect(actionForKey(key({ key: 'Delete' }))).toBe('delete')
-    expect(actionForKey(key({ key: 'Backspace', primary: true }))).toBe('delete')
-    expect(actionForKey(key({ key: 't', primary: true }))).toBe('terminal')
-    // Option+C types "ç" on a Mac; the physical key still counts.
-    expect(actionForKey(key({ key: 'ç', code: 'KeyC', primary: true, alt: true }))).toBe('copyPath')
-    expect(actionForKey(key({ key: 'Ω', code: 'KeyZ', primary: true, alt: true }))).toBe('compress')
-  })
-
-  it('ignores everything else', () => {
-    expect(actionForKey(key({ key: 'Backspace' }))).toBeNull()
-    expect(actionForKey(key({ key: 't' }))).toBeNull()
-    expect(actionForKey(key({ key: 'T', primary: true, shift: true }))).toBeNull()
-    expect(actionForKey(key({ key: 'F2', primary: true }))).toBeNull()
   })
 })
 
@@ -120,5 +111,32 @@ describe('stemLength', () => {
     expect(stemLength('nginx.conf')).toBe(5)
     expect(stemLength('.bashrc')).toBe(7)
     expect(stemLength('Makefile')).toBe(8)
+  })
+})
+
+describe('menuFor permissions', () => {
+  it('offers them for files and folders, not for links', () => {
+    expect(menuFor({ dir: false, name: 'a', kind: 'file' })).toContain('permissions')
+    expect(menuFor({ dir: true, name: 'a', kind: 'dir' })).toContain('permissions')
+    expect(menuFor({ dir: false, name: 'a', kind: 'link' })).not.toContain('permissions')
+  })
+
+  it('needs a shell', () => {
+    expect(needsShell('permissions')).toBe(true)
+  })
+})
+
+describe('menuFor move', () => {
+  it('offers moving to every item, links included, without a shell', () => {
+    expect(menuFor({ dir: false, name: 'a', kind: 'link' })).toContain('move')
+    expect(needsShell('move')).toBe(false)
+  })
+})
+
+describe('open in a new tab', () => {
+  it('is offered for folders of this server, not for files', () => {
+    expect(menuFor({ dir: true, name: 'a', kind: 'dir' })).toContain('openTab')
+    expect(menuFor({ dir: false, name: 'a', kind: 'file' })).not.toContain('openTab')
+    expect(folderMenu(false)).not.toContain('openTab')
   })
 })

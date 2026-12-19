@@ -1,11 +1,13 @@
 // The panes of Settings, in sidebar order, and the words each one answers
 // to in the sidebar search.
 import { t } from '../../lib/i18n'
+import { MASCOTS } from '../../lib/mascot/mood'
 import { STAT_IDS } from '../../lib/shell/statIds'
 
 export const PANES = [
   'account',
   'general',
+  'keyboard',
   'appearance',
   'performance',
   'menubar',
@@ -29,9 +31,13 @@ function words(p: Pane): string[] {
   const s = t.settings
   switch (p) {
     case 'account':
-      return [s.profileName, s.avatarPick, s.lock, s.lockAfter, s.lockChange]
+      return [s.profileName, s.avatarPick, s.accountFeatures, s.lock, s.lockAfter, s.lockChange]
     case 'general':
       return [s.language, s.startup, ...Object.values(s.startups)]
+    case 'keyboard': {
+      const k = t.keyboard
+      return [t.menu.shortcuts, k.search, k.byKeys, k.show, k.resetAll, k.skipped]
+    }
     case 'appearance':
       return [
         s.theme,
@@ -40,6 +46,7 @@ function words(p: Pane): string[] {
         s.wallpaperPicture,
         s.wallpaperDim,
         s.monoFont,
+        s.systemFont,
       ]
     case 'performance':
       return [
@@ -58,7 +65,13 @@ function words(p: Pane): string[] {
         s.perfNoCompositing,
       ]
     case 'menubar':
-      return [s.menubarStats, ...STAT_IDS.map((id) => t.menubar.stats.names[id])]
+      return [
+        s.menubarStats,
+        ...STAT_IDS.map((id) => t.menubar.stats.names[id]),
+        s.mascotTitle,
+        s.reorder,
+        ...MASCOTS.map((id) => s.mascotNames[id]),
+      ]
     case 'dock':
       return [s.dockSize, s.dockPosition, s.dockTransparent, s.dockAutohide]
     case 'terminal':
@@ -88,14 +101,15 @@ function words(p: Pane): string[] {
     case 'alerts':
       return [s.alertMem, s.alertDisk, s.alertHold]
     case 'security':
-      return [s.sudoPrompt, s.sudoForget]
+      return [s.sudoPrompt, s.sudoForget, s.gitAvatars]
     case 'about':
       return ['Davish', s.updates, s.autoUpdate, s.checkNow]
   }
 }
 
-const fold = (s: string) =>
-  s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').toLowerCase()
+/** s without case or accents, for searching. */
+export const fold = (s: string) =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd')
 
 /** The panes whose name or rows contain query, ignoring case and accents. */
 export function searchPanes(query: string): Pane[] {

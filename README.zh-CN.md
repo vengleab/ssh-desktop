@@ -20,7 +20,7 @@
 [English](README.md) · [Tiếng Việt](README.vi.md) · **简体中文** · **[davish.app](https://davish.app/zh/)**
 
 <p align="center">
-  <img src="assets/demo.gif" alt="davish 演示：文件操作环、终端、Docker、端口、登录安全和 git 提交图，全部走 SSH" width="800">
+  <img src="assets/demo.webp" alt="Davish 演示：在服务器之间切换、Files 中的操作环、在查看器中打开图片和视频、显示 git 分支的终端提示符、Git 历史、把数据库表导出到服务器并在编辑器中打开、在浏览器中打开服务器上的网站、Docker 和桌面小组件，全部走 SSH" width="800">
 </p>
 
 </div>
@@ -36,6 +36,7 @@
 - **自动更新。** 有新版本时会显示更新内容，可选择更新、稍后或跳过此版本；Davish 自动下载、校验签名并重启到新版本，无需重新安装。
 - **简体中文、英文、越南文、西班牙文、德文、韩文或法文界面。** 在设置中选择语言；首次启动时跟随系统语言。中文翻译刚刚加入，欢迎在 [Issues](https://github.com/2hjaito/davish/issues) 中指出不通顺的地方。
 - **直接使用你的 `~/.ssh/config` 和 Ansible inventory。** 一次导入其中的主机，包括密钥、`ProxyJump` 和 `ProxyCommand`，也可以一次导入整个 Ansible 分组；Davish 只读取这些文件。堡垒机后面的服务器会经由堡垒机连接，每一跳都单独校验主机密钥，整条链路断开后会自动重连。
+- **带着你的配置走。** 把服务器、分组和标签导出到一个用口令加密的文件，再导入另一台电脑，无需账号，也无需中间服务器。导入会先精确列出将添加、更新或删除的内容，确认后才会改动；密码和私钥绝不会写入文件。
 
 ## 功能
 
@@ -45,6 +46,7 @@
 - [常用命令](FEATURES.md#saved-commands)：保存常用命令，一键输入到终端，或在提示符输入 `;` 直接挑选
 - [命令日志](FEATURES.md#command-log)：Davish 运行过的每条命令，可导出为通过 ssh 重放这些更改的脚本
 - [文件](FEATURES.md#files)：Finder 风格的 SFTP，拖放上传下载，跨服务器复制，在服务器上按文件名和内容搜索，按住文件拖动即弹出环形操作菜单
+- [仅 SFTP](FEATURES.md#sftp-only)：只允许 SFTP 的主机账户同样连接，打开文件，不打开 shell
 - [编辑器](FEATURES.md#editor)：基于 CodeMirror，原子保存、自动备份，可自定义
 - [日志](FEATURES.md#logs)：journal、日志文件和容器日志，实时查看，并可在服务器上搜索全部历史
 - [监控](FEATURES.md#monitor)：CPU、内存、磁盘、网络、GPU（NVIDIA、AMD、Intel）、进程，支持 Linux 和 Windows 服务器；连接服务器之前显示本机的数据
@@ -58,6 +60,7 @@
 - [Nginx](FEATURES.md#nginx)：站点管理，重载前先执行 `nginx -t`，TLS 证书到期提醒
 - [软件包](FEATURES.md#packages)：优先显示安全更新，运行时管理；缺少 Docker、nginx、git 或数据库时一键给出安装命令
 - [数据库](FEATURES.md#database)：MariaDB/MySQL、PostgreSQL、MongoDB 和 SQLite；查找、创建、导出与恢复、查看 SQLite 表数据，MongoDB 登录信息保存在钥匙串
+- [Ollama](FEATURES.md#ollama)：在容器和服务器上查找 Ollama，查看、拉取、更新和删除模型，并可在试用中与模型对话
 - [Git](FEATURES.md#git)：状态、差异、提交图、fetch 和 pull
 - [桌面快捷方式](FEATURES.md#desktop-shortcuts)：把 `deploy.sh` 拖到桌面，双击运行，可随时停止
 
@@ -68,7 +71,8 @@
 - [磁盘](FEATURES.md#disk)：用目录树查看空间去向，说明哪些没能统计及原因，可删除和清理
 - [安全](FEATURES.md#security)：按小时和按 IP 统计的失败登录、被尝试的用户、当前会话、ufw、fail2ban
 - [SSH 密钥](FEATURES.md#ssh-keys)：authorized_keys、部署密钥、本机密钥
-- [~/.ssh/config、Ansible 与 ProxyJump](FEATURES.md#sshconfig-ansible-and-proxyjump)：从 ssh config 或 INI inventory 导入主机，经由堡垒机连接
+- [~/.ssh/config、Ansible 与 ProxyJump](FEATURES.md#sshconfig-ansible-and-proxyjump)：从 ssh config、INI inventory、PuTTY、Tabby、Voltius 或 FinalShell 导入主机，经由堡垒机连接
+- [导出与导入配置](FEATURES.md#export-and-import-your-setup)：把服务器、分组和标签放进一个加密的 `.davish` 文件，改动前先预览
 
 **桌面**
 
@@ -105,16 +109,19 @@ sudo apt install ./Davish-…-linux-amd64.deb   # Debian、Ubuntu（先下载 .d
 ```
 
 - **macOS 12 或更高版本。** 打开 `Davish-…-macos-universal.pkg` 安装到"应用程序"。应用暂未签名，首次打开会被 macOS 拦截：点击 **完成**，然后打开 **系统设置 → 隐私与安全性**，在关于 Davish 的那一行点击 **仍要打开**（如果 `Davish.app` 也被拦截，再操作一次）。也可以对文件执行 `xattr -dr com.apple.quarantine`。
-- **Windows 10 或更高版本。** 运行 `Davish-…-windows-amd64-setup.exe`；如果缺少 WebView2 运行时会自动安装。Windows SmartScreen 可能提示未知发布者：选择 **更多信息** → **仍要运行**。
+- **Windows 10 或更高版本。** 运行 `Davish-…-windows-amd64-setup.exe`，ARM 电脑（骁龙）请运行 `Davish-…-windows-arm64-setup.exe`；安装程序只为当前用户把 Davish 安装到 `%LOCALAPPDATA%\Programs\Davish`，无需管理员权限，因此可以自动更新；如果缺少 WebView2 运行时会自动安装。Windows SmartScreen 可能提示未知发布者：选择 **更多信息** → **仍要运行**。
 - **Linux**，需要 GTK 3 和 WebKitGTK 4.1。窗口使用 GPU 绘制，这是 WebKitGTK 自己的默认设置；但在 NVIDIA 专有驱动上，经过测试之前 GPU 仍保持关闭。想试的话，用 `DAVISH_WEBVIEW_GPU=always` 启动 Davish（Davish 会设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1`，这是解决该驱动下窗口空白的常用办法，除非你自己已设置），并在 [#185](https://github.com/2hjaito/davish/issues/185) 告诉我们结果。任何机器上如果窗口空白或闪烁，请用 `DAVISH_WEBVIEW_GPU=never` 启动；应用日志（`~/.cache/davish/logs`）中的 `linux webview gpu` 一行会说明所选模式及原因。
+- **免安装。** `.zip`（macOS、Windows）和 `.tar.gz`（Linux）解压到任意位置（包括 U 盘）即可运行。服务器列表和设置仍保存在用户目录中（`~/.config/davish`、`~/Library/Application Support/davish` 或 `%AppData%\davish`），不在应用旁边。
 
 ### 服务器需要什么
 
 | 功能 | 要求 |
 |---|---|
 | 全部功能 | 带 SFTP 子系统的 OpenSSH 服务器 |
+| 仅 SFTP | SFTP 子系统即可，不需要 shell（`ForceCommand internal-sftp` 就够了） |
 | 服务、日志（journal） | systemd；读取系统日志需要用户在 `adm` 或 `systemd-journal` 组中 |
 | Docker | `docker` 命令行；用户在 `docker` 组中（缺少时 Davish 会给出安装命令） |
+| Ollama | SSH 允许端口转发（`AllowTcpForwarding`，默认开启） |
 | Cron | `crontab` |
 | Nginx | 使用 `sites-available` / `sites-enabled` 或 `conf.d` 的 nginx |
 
@@ -138,7 +145,7 @@ sudo apt install ./Davish-…-linux-amd64.deb   # Debian、Ubuntu（先下载 .d
 
 ## 从源码构建
 
-需要：Go 1.27+、Node.js LTS、[Wails](https://wails.io) v2.17（`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0`，然后运行 `wails doctor`）、golangci-lint v2，集成测试还需要 Docker。Linux 上另需 `libgtk-3-dev` 和 `libwebkit2gtk-4.1-dev`（构建时加 `-tags webkit2_41`）。
+需要：Go 1.27+、Node.js LTS、[Wails](https://wails.io) v2.17（`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2`，然后运行 `wails doctor`）、golangci-lint v2，集成测试还需要 Docker。Linux 上另需 `libgtk-3-dev` 和 `libwebkit2gtk-4.1-dev`（构建时加 `-tags webkit2_41`）。
 
 ```bash
 make frontend-install   # 仅首次
@@ -169,6 +176,10 @@ make sshd-down
 ## 更新日志
 
 见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 支持 Davish
+
+Davish 免费且开源。如果它对你有帮助，可以通过 [GitHub Sponsors](https://github.com/sponsors/2hjaito) 支持它的开发，或者给仓库点个 Star、推荐给朋友。
 
 ## 许可证
 

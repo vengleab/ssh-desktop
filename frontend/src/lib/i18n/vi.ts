@@ -41,8 +41,12 @@ const vi = {
     ],
     add: 'Thêm server qua SSH…',
     import: 'hoặc nhập từ ~/.ssh/config, Ansible',
-    foot: (mod: string) =>
-      `Có thể thêm nhiều server; mỗi server là một workspace (${mod}1…${mod}9). ${mod}K mở Spotlight để tìm app, dịch vụ, container, thư mục.`,
+    /** servers: "⌘1…⌘9", spotlight: "⌘K"; either is '' when it has no keys. */
+    foot: (servers: string, spotlight: string) =>
+      `Có thể thêm nhiều server; mỗi server là một workspace${servers && ` (${servers})`}. ` +
+      (spotlight
+        ? `${spotlight} mở Spotlight để tìm app, dịch vụ, container, thư mục.`
+        : 'Spotlight tìm app, dịch vụ, container, thư mục.'),
   },
   widgets: {
     disk: {
@@ -137,6 +141,8 @@ const vi = {
   },
   common: {
     resizeSplit: 'Kéo để đổi độ rộng danh sách',
+    resizeSidebar: 'Kéo để đổi độ rộng thanh bên',
+    resizeColumn: (c: string) => `Kéo để đổi độ rộng cột ${c}`,
     cancel: 'Hủy',
     refresh: 'Làm mới',
     needsRoot: 'Server cần quyền root cho thao tác này.',
@@ -160,6 +166,7 @@ const vi = {
     check: 'Kiểm tra lại',
   },
   apps: {
+    ollama: 'Ollama',
     database: 'Database',
     deploy: 'Triển khai app',
     terminal: 'Terminal',
@@ -169,6 +176,7 @@ const vi = {
     docker: 'Docker',
     logs: 'Logs',
     editor: 'Editor',
+    viewer: 'Xem ảnh',
     settings: 'Cài đặt',
     transfers: 'Chuyển file',
     audit: 'Nhật ký lệnh',
@@ -196,6 +204,9 @@ const vi = {
     badAddress: 'Chỉ mở được localhost:<cổng> của server, qua http.',
     offline: 'Server chưa kết nối',
     offlineHint: 'Trình duyệt dùng kết nối SSH của server.',
+    outside: 'Đã mở trong trình duyệt của bạn',
+    outsideHint: 'Trên Linux, trang mở trong trình duyệt mặc định, qua cùng proxy trên máy này.',
+    openAgain: 'Mở lại',
   },
   security: {
     offline: 'Server chưa kết nối',
@@ -285,6 +296,7 @@ const vi = {
     needsRoot: 'Cần root để xem trạng thái.',
     active: 'Đang bật',
     inactive: 'Đang tắt',
+    jailBanned: (n: number) => `${n} IP bị ban`,
     jailActive: (n: number) => `Jail sshd đang chạy, ${n} IP bị chặn`,
     firewallHint:
       'Chặn, bỏ chặn, ban và bỏ ban chạy ngay khi bạn xác nhận lệnh, nếu sudo không cần mật khẩu; nếu cần, lệnh được gõ sẵn vào Terminal để bạn tự nhập mật khẩu. Bật ufw và tắt đăng nhập mật khẩu luôn qua Terminal.',
@@ -338,6 +350,8 @@ const vi = {
         ban: (ip: string) => `Ban ${ip}?`,
         unban: (ip: string) => `Bỏ ban ${ip}?`,
       },
+      unbanJail: (jail: string) =>
+        `fail2ban sẽ gỡ ban địa chỉ này trong jail ${jail}. Davish sẽ chạy:`,
       body: {
         block: 'ufw sẽ từ chối mọi kết nối từ địa chỉ này, rule được đặt lên đầu. Davish sẽ chạy:',
         unblock: 'ufw sẽ xóa rule chặn địa chỉ này. Davish sẽ chạy:',
@@ -575,6 +589,7 @@ const vi = {
     moved: (port: number) => `Cổng ${port} trên máy này đang bận nên dùng cổng khác.`,
     conns: (n: number) => (n === 1 ? '1 kết nối' : `${n} kết nối`),
     openBrowser: 'Mở trong trình duyệt',
+    publish: 'Đưa lên domain với HTTPS…',
     openInDavish: 'Mở trong Davish',
     copy: 'Copy địa chỉ',
     copied: 'Đã copy',
@@ -734,7 +749,41 @@ const vi = {
     branchCurrent: 'đang dùng',
     branchRemote: 'trên remote',
     install: (cmd: string) => `Cài dependency (${cmd})`,
-    installHint: 'Mở Terminal tại repo với lệnh điền sẵn, bạn tự nhấn Enter để chạy và xem output.',
+    actions: {
+      open: 'Khi push…',
+      openHint: 'Chạy các bước này từ GitHub Actions mỗi lần push',
+      title: 'Tự deploy khi push',
+      lead: 'GitHub Actions chạy đúng các bước này trên server mỗi lần push lên nhánh, qua ssh bằng một khóa chỉ nó giữ. Davish không giữ secret nào.',
+      branch: 'Nhánh',
+      prepare: 'Chuẩn bị',
+      again: 'Tạo khóa mới',
+      sudo: 'Có bước chạy sudo: trên Actions không ai gõ mật khẩu được. Hãy cho user deploy chạy lệnh đó bằng sudo không cần mật khẩu, nếu không deploy sẽ dừng ở đó. Davish không sửa sudoers.',
+      keyTitle: 'Thêm khóa vào server',
+      keyBody:
+        'Lệnh này thêm một dòng khóa bị giới hạn bằng restrict, gắn tên repository, vào authorized_keys của user deploy:',
+      addKey: 'Thêm khóa',
+      keyAdded: 'Đã thêm khóa',
+      secretsTitle: (repo: string) => `Dán các secret này vào ${repo}`,
+      secretsOnce:
+        'Chỉ hiện một lần: private key chỉ có ở đây và trên GitHub sau khi bạn dán. Đóng cửa sổ này là quên nó.',
+      hidden: '(private key, hãy copy)',
+      copy: 'Copy',
+      copied: 'Đã copy',
+      openSecrets: 'Mở trang secret của repository',
+      workflowTitle: 'Ghi workflow vào repository',
+      replace: 'Thay file đang có',
+      write: 'Ghi file',
+      written: 'Đã ghi',
+      commitHint: 'Commit và push nó từ app Git; lần push sau sẽ tự deploy.',
+      removeTitle: 'Ngừng deploy từ Actions',
+      listKeys: 'Liệt kê khóa Davish đã thêm',
+      noKeys: 'Không có khóa nào Davish đã thêm cho repository này.',
+      removed: 'Đã gỡ. GitHub Actions không đăng nhập bằng khóa đó được nữa.',
+      removeBody: (n: number) =>
+        `Sẽ gỡ ${n} dòng của authorized_keys, đúng các dòng này; mọi dòng khác giữ nguyên. GitHub Actions sẽ không deploy bằng chúng được nữa.`,
+      remove: (_n: number) => `Gỡ`,
+      close: 'Đóng',
+    },
     deploy: {
       open: 'Deploy…',
       title: (repo: string) => `Triển khai ${repo}`,
@@ -774,6 +823,7 @@ const vi = {
     },
     clone: {
       more: 'Thêm',
+      button: 'Clone',
       title: { clone: 'Clone repo…', init: 'Repo mới (git init)…', remote: 'Đặt remote…' },
       url: 'URL repo (SSH hoặc HTTPS)',
       urlOptional: 'URL remote (không bắt buộc)',
@@ -923,6 +973,14 @@ const vi = {
     done: 'Xong.',
   },
   menubar: {
+    sync: {
+      failing: 'Đồng bộ liên tục lỗi. Mở Cài đặt → Tài khoản.',
+      locked: 'Cần mở khoá đồng bộ lại. Mở Cài đặt → Tài khoản.',
+      'signed-out': 'Đã bị đăng xuất khỏi davish.app. Mở Cài đặt → Tài khoản.',
+      offline: 'Đã lâu không kết nối được davish.app; đồng bộ sẽ tự thử lại.',
+      'needs-decision':
+        'Đồng bộ đang chờ bạn quyết định về các mục bị xoá. Mở Cài đặt → Tài khoản.',
+    },
     label: 'Menu chính',
     local: 'Máy này',
     localTitle: 'Đây là số liệu của máy này. Kết nối một server để xem số liệu của server đó.',
@@ -932,13 +990,23 @@ const vi = {
     ram: 'RAM',
     disk: 'Disk',
     network: 'Mạng',
-    search: (key: string) => `Tìm kiếm (${key})`,
+    /** key is '' when Spotlight has no keys. */
+    search: (key: string) => (key ? `Tìm kiếm (${key})` : 'Tìm kiếm'),
     notifications: (n: number) => (n > 0 ? `Thông báo: ${n} cảnh báo` : 'Thông báo'),
     windowControls: 'Cửa sổ',
     minimize: 'Thu nhỏ',
     maximize: 'Phóng to',
     restore: 'Thu về kích thước cũ',
     close: 'Đóng Davish',
+    mascot: {
+      states: {
+        idle: 'nhàn rỗi',
+        normal: 'bình thường',
+        high: 'cao',
+        overload: 'quá tải',
+      },
+      aria: (label: string, state: string, value: string) => `${label}: ${state}, ${value}`,
+    },
     stats: {
       names: {
         cpu: 'CPU',
@@ -978,6 +1046,8 @@ const vi = {
   menu: {
     addServer: 'Thêm server…',
     importServers: 'Nhập từ ~/.ssh/config hoặc Ansible…',
+    exportSetup: 'Xuất cấu hình ra file mã hóa…',
+    importSetup: 'Nhập cấu hình từ file mã hóa…',
     connect: (name: string) => `Kết nối ${name}`,
     disconnect: (name: string) => `Ngắt kết nối ${name}`,
     newTerminal: 'Terminal mới',
@@ -994,6 +1064,9 @@ const vi = {
     snapLeft: 'Xếp bên trái',
     snapRight: 'Xếp bên phải',
     bringAll: 'Đưa tất cả ra trước',
+    nextWindow: 'Cửa sổ kế tiếp',
+    previousWindow: 'Cửa sổ trước',
+    openWindows: 'Các cửa sổ đang mở',
     closeAll: 'Đóng mọi cửa sổ của server này',
     noWindows: 'Chưa mở cửa sổ nào',
     tour: 'Hướng dẫn nhanh',
@@ -1001,6 +1074,65 @@ const vi = {
     appHelp: (app: string) => `Trợ giúp ${app}`,
     about: 'Về Davish',
     changelog: 'Phiên bản & nhật ký thay đổi',
+  },
+  keyboard: {
+    /** Names of commands whose menu item has none of its own (Settings → Keyboard). */
+    labels: {
+      toggleConnection: 'Kết nối hoặc ngắt kết nối server',
+      go: (app: string) => `Mở ${app}`,
+      selectServer: (n: number) => `Chuyển sang server thứ ${n}`,
+      newServerTab: 'Tab mới trên server',
+      copyToServer: 'Copy sang server khác',
+    },
+    search: 'Tìm lệnh',
+    byKeys: 'Tìm bằng cách bấm phím',
+    pressKeys: 'Bấm tổ hợp phím…',
+    noMatch: 'Không có lệnh nào',
+    global: 'Toàn app',
+    terminalNote:
+      'Khi đang gõ trong terminal, chỉ phím tắt của Terminal có tác dụng; các phím khác đi vào shell.',
+    editorNote: 'Trong Editor, trình soạn thảo có thể tự dùng các phím này.',
+    change: (command: string) => `Đổi phím của ${command}`,
+    unbound: 'Chưa có phím',
+    record: 'Bấm phím mới…',
+    cancel: 'Hủy',
+    remove: 'Bỏ phím',
+    alsoUsedBy: (command: string) =>
+      `${command} cũng đang dùng phím này. Giữ phím ở đây thì lệnh đó sẽ mất phím.`,
+    takesPlaceOf: (command: string, app: string) => `Thay cho ${command} trong ${app}`,
+    givesWay: (command: string, app: string) => `Trong ${app}, phím này chạy ${command}`,
+    changed: 'Đã đổi',
+    reset: 'Về phím mặc định',
+    resetAll: 'Đặt lại tất cả',
+    resetAllTitle: 'Đặt lại mọi phím tắt?',
+    resetAllBody:
+      'Mọi lệnh trở về phím mặc định và keybindings.json bị làm trống, kể cả những mục bạn tự viết.',
+    show: 'Hiện keybindings.json',
+    appOnly: 'Chỉ có trong app Davish',
+    syntax: (line: number, column: number) =>
+      `keybindings.json bị lỗi ở dòng ${line}, cột ${column}`,
+    syntaxHint:
+      'Khi chưa sửa, các phím tắt dùng được lần cuối vẫn giữ nguyên và không đổi được ở đây. Đặt lại tất cả sẽ làm trống file.',
+    skipped: 'Mục bị bỏ qua trong keybindings.json',
+    entry: (n: number) => `Mục ${n}`,
+    /** Why a key or an entry of keybindings.json cannot be used. */
+    reasons: {
+      unknownCommand: 'Davish trên máy này không có lệnh này',
+      badKey: 'Không đọc được phím này',
+      platform: 'Phím tắt không dùng được phím Windows hay Super',
+      typing: isMac
+        ? 'Phím này gõ ra chữ: thêm ⌘ hoặc ⌃'
+        : 'Phím này gõ ra chữ: thêm Ctrl hoặc Alt',
+      navigation: isMac
+        ? 'Phím này để di chuyển trong danh sách và ô nhập: thêm ⌘, ⌃ hoặc ⌥'
+        : 'Phím này để di chuyển trong danh sách và ô nhập: thêm Ctrl hoặc Alt',
+      reserved: isMac
+        ? 'macOS hoặc việc sửa chữ đã giữ phím này'
+        : 'Hệ thống hoặc việc sửa chữ đã giữ phím này',
+      shell: isMac
+        ? 'Trong terminal, phím này đi vào shell: thêm ⌘, ⌃ hoặc ⌥'
+        : 'Trong terminal, phím này đi vào shell: thêm Ctrl hoặc Alt',
+    },
   },
   help: {
     button: 'Trợ giúp app này',
@@ -1033,9 +1165,15 @@ const vi = {
         ],
         keys: [
           '; rồi tên tắt: gợi ý lệnh hay dùng, ↑↓ chọn, Tab hoặc Enter để gõ',
-          `${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'}: chèn lệnh đã lưu, ${isMac ? '⌘⇧K' : 'Ctrl+Shift+K'}: lưu đoạn đang chọn thành lệnh`,
-          '⌘C / ⌘V: copy, dán',
-          'Ctrl+Shift+C / V hoặc chuột phải ngoài macOS',
+          { command: 'terminal.insertSnippet' },
+          { command: 'terminal.saveSnippet' },
+          { command: 'terminal.newTab' },
+          { command: 'terminal.closeTab' },
+          { command: 'terminal.copy' },
+          { command: 'terminal.paste' },
+          // macOS's own Edit menu copies and pastes; elsewhere the right-click menu does.
+          isMac ? '⌘C / ⌘V: copy, dán' : 'Chuột phải: copy, dán',
+          `${isMac ? '⌥' : 'Shift'} + kéo: bôi đen chữ khi một chương trình đang dùng chuột (tmux, vim, htop)`,
         ],
         runs: ['Shell đăng nhập của user (giống ssh)'],
       },
@@ -1056,11 +1194,11 @@ const vi = {
         ],
         keys: [
           'Enter: mở',
-          '⌘⌫ / Delete: xóa',
-          '⌘⌥S: tìm',
-          '⌘⌥L: đường dẫn',
-          '⌘⌥P: thêm vào màn hình chính',
-          '⌘⇧N: thư mục mới',
+          { command: 'files.delete' },
+          { command: 'files.copyToServer' },
+          { command: 'files.transfers' },
+          { command: 'files.addToDesktop' },
+          { command: 'files.newFolder' },
         ],
         runs: [
           'SFTP để đọc, ghi',
@@ -1108,12 +1246,14 @@ const vi = {
           'Pull image hoặc chạy container mới từ form (gõ sẵn vào Terminal)',
           'Compose: tạo stack từ mẫu; up, pull, restart, down theo project (gõ sẵn vào Terminal)',
           'Tạo network, volume; sao chép container thành lệnh docker run',
+          'Server có Podman: app Docker dùng Podman, và cho chọn Docker | Podman khi server có cả hai',
         ],
         keys: [],
         runs: [
           'docker ps, stats, inspect, logs',
           'docker start/stop/restart (có xác nhận)',
           'Khi docker socket từ chối user không thuộc nhóm docker: chạy lại đúng lệnh đó qua sudo, hỏi mật khẩu sudo một lần mỗi phiên nếu cần. Lệnh gõ sẵn vào Terminal giữ nguyên',
+          'Server có docker hay podman (command -v), một lần, không bao giờ qua sudo; với Podman, cùng các lệnh đó qua podman',
         ],
       },
       logs: {
@@ -1135,8 +1275,18 @@ const vi = {
           'Báo khi file bị đổi trên server',
           'Lưu bằng quyền root qua sudo sau khi hiện đúng lệnh (giữ owner, quyền và bản sao lưu), hoặc bằng sudoedit trong Terminal',
         ],
-        keys: ['⌘S: lưu', '⌘F: tìm'],
+        keys: [{ command: 'editor.save' }, { command: 'editor.find' }],
         runs: ['SFTP để đọc, ghi file tạm rồi đổi tên'],
+      },
+      viewer: {
+        does: 'Xem ảnh và phát video MP4 trên server mà không cần tải về. Ảnh: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO và SVG. Video có phát được hay không tùy bộ giải mã của hệ thống này.',
+        actions: [
+          'Mở khi bấm đúp vào một ảnh hoặc video MP4 trong Files',
+          'Xem lần lượt các ảnh và video khác trong cùng thư mục',
+          'Tạm dừng khi Davish khóa và tiếp tục đúng giây đó sau khi mở khóa',
+        ],
+        keys: ['← →: file trước / file sau', 'Space: phát / tạm dừng'],
+        runs: ['SFTP để đọc file trong lúc đang xem, mỗi lần tối đa 8 MB; không ghi gì xuống đĩa'],
       },
       servers: {
         does: 'Mọi server trong một màn hình: đã kết nối chưa, CPU, RAM, ổ /, load, thời gian chạy, mạng và cảnh báo mới nhất.',
@@ -1147,8 +1297,9 @@ const vi = {
           'Xem dạng thẻ có số liệu, hoặc dạng danh sách gọn khi có nhiều server',
           'Thêm, nhập, sửa hoặc ngắt kết nối server ngay trong cửa sổ này',
           'Chạy một lệnh trên nhiều server: mỗi server một tab terminal, tối đa 4 server cùng lúc; tab nào hỏi lại thì được đưa lên. Xác nhận kèm đủ tên server và đúng lệnh; từ 3 server trở lên, hoặc lệnh xóa/dừng thứ gì đó, phải gõ số server. Cập nhật package dùng trình quản lý package của từng server với sudo -n',
+          'Kết nối tất cả: các server đang hiện mà chưa kết nối, 4 cái một lúc, có nút Dừng; host key mới, lệnh proxy cần xác nhận hay mật khẩu chưa lưu được liệt kê để bạn xử lý chứ không hỏi dồn',
         ],
-        keys: ['⌘O (Ctrl+O): mở Tất cả server'],
+        keys: [{ command: 'global.allServers' }],
         runs: [
           'Cùng cách đọc /proc như Monitor, cho từng server đã kết nối, khi cửa sổ đang mở',
           'Chạy lệnh: đúng lệnh bạn gõ, trên từng server, trong một phiên terminal; mỗi server một dòng trong Nhật ký lệnh. Davish không bao giờ tự nhập mật khẩu sudo cho việc này',
@@ -1160,7 +1311,7 @@ const vi = {
           'Tên tắt: gõ ;tên trong Terminal, chọn trong danh sách rồi Tab để có lệnh',
           'Nhãn để lọc; {{tên}} trong lệnh được hỏi giá trị trước khi gõ',
           'Gõ sẵn lệnh vào Terminal, không tự chạy',
-          'Tìm lệnh đã lưu trong Spotlight (⌘K)',
+          'Tìm lệnh đã lưu trong Spotlight',
           'Lưu một lệnh từ Nhật ký lệnh',
         ],
         keys: [],
@@ -1205,6 +1356,22 @@ const vi = {
         ],
         keys: [],
         runs: [],
+      },
+      ollama: {
+        does: 'Các model Ollama trên server, trong container hoặc ngay trên server, cùng playground để thử.',
+        actions: [
+          'Tìm Ollama trong container (theo cổng nó publish) và trên server; thêm instance khác theo cổng',
+          'Model với dung lượng, số tham số, lượng tử hoá và việc có đang trong bộ nhớ không',
+          'Tải model theo tên, có tiến độ; vẫn chạy khi đóng cửa sổ',
+          'Cập nhật hoặc xoá model sau khi xem request',
+          'Playground: chat với model, câu trả lời hiện dần',
+        ],
+        keys: [],
+        runs: [
+          'Tìm: ps, cgroup và biến môi trường của tiến trình ollama, systemctl show ollama, command -v docker',
+          'Tìm: docker ps -q và docker inspect, qua sudo khi socket docker từ chối bạn',
+          'Còn lại: request HTTP tới API của Ollama qua kết nối SSH; tải và xoá được ghi vào Nhật ký lệnh dưới dạng lệnh curl',
+        ],
       },
       database: {
         does: 'Database MariaDB/MySQL, PostgreSQL và MongoDB kèm dung lượng, và các file SQLite bạn thêm.',
@@ -1257,7 +1424,7 @@ const vi = {
         does: 'Site, server block, upstream; bật/tắt site, kiểm tra cấu hình trước khi reload, hạn chứng chỉ TLS.',
         actions: [
           'Server chưa cài nginx: gõ sẵn lệnh cài theo bản Linux vào Terminal',
-          'nginx chạy trong container Docker: báo điều đó và mở container trong Docker thay vì gõ lệnh cài',
+          'nginx chạy trong container Docker hoặc Podman: xem các site, rồi test và reload ngay trong container; file mount từ server mở trong Editor, còn lại chỉ đọc',
           'Bật/tắt site',
           'Kiểm tra cấu hình (nginx -t)',
           'Xóa site, kèm chứng chỉ chỉ site đó dùng',
@@ -1269,6 +1436,7 @@ const vi = {
         runs: [
           'nginx -T, nginx -t',
           'docker ps -a, chỉ trên server không có /etc/nginx, để tìm container nginx',
+          'nginx trong container: docker inspect và docker cp <container>:/etc/nginx - để đọc, docker exec <container> nginx -t, và nginx -s reload khi test qua (có xác nhận); dùng podman nếu app Docker dùng Podman',
           'systemctl reload nginx (có xác nhận)',
           'Site mới: printf | tee, ln -s, nginx -t, reload; kiểm tra lỗi thì tắt lại (có xác nhận)',
           'openssl x509 để đọc hạn chứng chỉ',
@@ -1304,7 +1472,7 @@ const vi = {
           'Redirect tới localhost:<cổng khác> vẫn ở lại server',
           'Cookie đăng nhập do Davish giữ, JS của trang không đọc được',
         ],
-        keys: ['⌘R: tải lại'],
+        keys: [{ command: 'global.refresh' }],
         runs: ['direct-tcpip qua SSH, không chạy lệnh'],
       },
       security: {
@@ -1375,7 +1543,16 @@ const vi = {
           'Khi mở Deploy: đọc package.json, pm2 jlist, systemctl show, docker ps (chỉ đọc)',
         ],
       },
-    } as Record<string, { does: string; actions: string[]; keys: string[]; runs: string[] }>,
+    } as Record<
+      string,
+      {
+        does: string
+        actions: string[]
+        /** { command } shows that command's current keys and name (HelpDialog). */
+        keys: (string | { command: string })[]
+        runs: string[]
+      }
+    >,
   },
   tour: {
     skip: 'Bỏ qua',
@@ -1385,7 +1562,11 @@ const vi = {
     steps: [
       {
         title: 'Chọn server',
-        body: `Mỗi server là một workspace riêng. Đổi server ở đây hoặc bằng ${isMac ? '⌘1…⌘9' : 'Ctrl+1…Ctrl+9'}.`,
+        /** servers: "⌘1…⌘9", or '' when they have no keys. */
+        body: (servers: string) =>
+          servers
+            ? `Mỗi server là một workspace riêng. Đổi server ở đây hoặc bằng ${servers}.`
+            : 'Mỗi server là một workspace riêng. Đổi server ở đây.',
       },
       { title: 'Chỉ số', body: 'CPU, RAM, ổ đĩa và mạng của server đang chọn, cập nhật mỗi giây.' },
       {
@@ -1415,6 +1596,10 @@ const vi = {
     show: 'Xem',
     newer: (v: string, cur: string) => `Davish ${v} đã có (bạn đang dùng ${cur}).`,
     upToDate: (cur: string) => `Bạn đang dùng bản mới nhất (${cur}).`,
+    move: (from: string, to: string) =>
+      `Davish sẽ chuyển sang ${to}, cài cho riêng bạn, để từ nay tự cập nhật được. Bản ở ${from} sau đó được gỡ: Windows hỏi quyền một lần. Danh sách server, khóa và cài đặt giữ nguyên.`,
+    readyMove: (v: string) =>
+      `Đã tải Davish ${v}. Khởi động lại sẽ chạy bộ cài: chuyển Davish và hỏi Windows quyền gỡ bản cũ.`,
     unsigned: 'Bản này chưa được ký để tự cập nhật; mở trang phát hành để tải.',
     downloading: (pct: number) => `Đang tải và kiểm tra chữ ký… ${pct}%`,
     ready: (v: string) =>
@@ -1615,6 +1800,21 @@ const vi = {
       typeCount: (n: number) => `Gõ ${n} để xác nhận:`,
       confirmRun: (n: number) => `Chạy trên ${n} server`,
     },
+    connectAll: {
+      button: (n: number) => `Kết nối tất cả (${n})`,
+      done: (up: number, total: number) => `Đã kết nối ${up}/${total}`,
+      failed: (n: number) => `${n} lỗi`,
+      stopAt: (done: number, total: number) => `Dừng · ${done}/${total}`,
+      needYou: (list: string) => `Cần bạn: ${list}`,
+      showFailed: 'Xem server lỗi',
+      stopped: 'Đã dừng',
+      reasons: {
+        secret: 'Cần lưu mật khẩu hoặc passphrase',
+        hostKey: 'Host key mới, cần kiểm tra',
+        proxy: 'Cần xác nhận lệnh proxy',
+        passphrase: 'Passphrase của key không đúng',
+      },
+    },
     overview: {
       add: 'Thêm',
       import: 'Nhập',
@@ -1646,6 +1846,9 @@ const vi = {
       connect: 'Kết nối',
       switch: 'Chuyển sang',
       here: 'Server đang xem',
+      sftpOnly: 'SFTP',
+      rdp: 'RDP',
+      openRDP: 'Mở',
       hint: 'Số liệu chỉ được thu khi cửa sổ này mở. Cảnh báo lấy từ thông báo.',
     },
     map: {
@@ -1676,6 +1879,56 @@ const vi = {
       filter: 'Lọc server',
     },
   },
+  portableDialog: {
+    exportTitle: 'Xuất cấu hình',
+    importTitle: 'Nhập cấu hình',
+    exportLead: 'Lưu danh sách server và vài cài đặt giao diện vào một file khóa bằng passphrase.',
+    contents: 'Không bao giờ có: mật khẩu, passphrase của khóa, khóa riêng.',
+    passphrase: 'Passphrase',
+    passphraseConfirm: 'Nhập lại passphrase',
+    passphraseHint: 'Ít nhất 8 ký tự.',
+    mismatch: 'Hai passphrase không giống nhau.',
+    lostWarning: 'Davish không thể khôi phục passphrase này. Mất nó thì không mở được file.',
+    export: 'Xuất…',
+    saved: (path: string) => `Đã lưu vào ${path}`,
+    cancel: 'Hủy',
+    close: 'Đóng',
+    importLead: 'Chọn file .davish và passphrase của nó. Chưa có gì đổi cho tới khi bạn xác nhận.',
+    chooseFile: 'Chọn file…',
+    noFile: 'Chưa chọn file',
+    chooseTitle: 'Chọn file xuất của Davish',
+    preview: 'Xem trước',
+    modeLabel: 'Khi server đã có sẵn ở đây',
+    merge: 'Gộp',
+    mergeHelp: 'Thêm cái còn thiếu; chỉ cập nhật server khi bản trong file mới hơn. Không xóa gì.',
+    overwrite: 'Thay thế',
+    overwriteHelp: 'Làm danh sách server khớp với file. Server không có trong file sẽ bị xóa.',
+    sections: {
+      add: 'Sẽ thêm',
+      update: 'Sẽ cập nhật',
+      remove: 'Sẽ xóa',
+      keep: 'Giữ nguyên như ở đây',
+      skip: 'Không nhập được',
+      notes: 'Cần kiểm tra sau khi nhập',
+      same: 'Đã giống nhau',
+    },
+    removeWarn: 'Không có trong file. Thay thế sẽ xóa chúng khỏi máy này, cùng mật khẩu đã lưu:',
+    reasons: {
+      localNewer: 'bản trên máy này mới hơn',
+      noStamp: 'không biết bản nào mới hơn',
+      invalid: 'không phải server hợp lệ',
+      duplicate: 'xuất hiện hai lần trong file',
+      deleted: 'được đánh dấu đã xóa trong file',
+      jumpLoop: 'máy nhảy chạy vòng, đã bỏ',
+      jumpMissing: 'thiếu máy nhảy, đã bỏ',
+      proxyConfirm: 'lệnh proxy từ file: xác nhận trước khi kết nối',
+    },
+    settings: (n: number) => `Sẽ ghi ${n} cài đặt giao diện`,
+    nothing: 'Không có gì để nhập: máy này đã khớp với file.',
+    applyMerge: 'Nhập',
+    applyOverwrite: 'Thay danh sách server của tôi',
+    done: (a: number, u: number, r: number) => `Đã thêm ${a}, cập nhật ${u}, xóa ${r}.`,
+  },
   importDialog: {
     title: 'Nhập server',
     lead: 'Davish chỉ đọc file này, không ghi gì vào đó. Mục có ký tự đại diện (*, ?) và Match được bỏ qua.',
@@ -1683,6 +1936,9 @@ const vi = {
     empty: 'Không thấy host cụ thể nào trong ~/.ssh/config.',
     exists: 'đã có',
     via: (jump: string) => `qua ${jump}`,
+    knownHosts: 'known_hosts',
+    knownHostsLead:
+      'Các host mà ssh từng kết nối (~/.ssh/known_hosts) nằm sau chúng, với user của bạn và không có cài đặt nào khác. Dòng đã được băm không đọc được nên bị bỏ qua.',
     proxy: 'lệnh proxy',
     selectAll: 'Chọn tất cả',
     submit: (n: number) => (n > 0 ? `Nhập ${n} server` : 'Nhập'),
@@ -1691,6 +1947,64 @@ const vi = {
     source: 'Nhập từ',
     tabSSH: '~/.ssh/config',
     tabAnsible: 'Ansible inventory',
+    tabPutty: 'PuTTY',
+    puttyLead:
+      'Các session đã lưu trong PuTTY trên máy này. Davish chỉ đọc: cài đặt và khóa của PuTTY giữ nguyên.',
+    puttyNotes: {
+      proxy: 'Proxy của session không được nhập: đặt jump host trong Sửa server nếu cần.',
+      tunnel: 'Chuyển tiếp cổng của session không được nhập: mở trong Cổng.',
+      keyMissing: 'Không thấy file khóa session chỉ tới: chọn file khác trong Sửa server.',
+    },
+    puttySkips: {
+      protocol: 'Không phải SSH (Telnet, serial, raw hoặc rlogin)',
+      noHost: 'Không có tên host',
+    },
+    tabTabby: 'Tabby',
+    tabVoltius: 'Voltius',
+    tabbyLead:
+      'Các profile đã lưu trong Tabby; group của Tabby thành group. Davish chỉ đọc file: mật khẩu Tabby đã lưu vẫn nằm trong keychain của bạn.',
+    tabbyNotFound:
+      'Không thấy config.yaml của Tabby: hãy chọn file đó (Tabby bản portable để nó trong data/ cạnh ứng dụng).',
+    tabbyEmpty: 'File này không có profile SSH nào.',
+    tabbyChooseTitle: 'Chọn config.yaml của Tabby',
+    tabFinalShell: 'FinalShell',
+    finalShellLead:
+      'Kết nối lưu trong FinalShell; thư mục thành nhóm. Chỉ đọc: không đọc mật khẩu hay khóa.',
+    finalShellNotFound:
+      'Không thấy: hãy chọn thư mục dữ liệu của FinalShell (trên Windows là nơi cài).',
+    finalShellEmpty: 'Không có kết nối SSH nào.',
+    finalShellChooseTitle: 'Chọn thư mục dữ liệu của FinalShell',
+    chooseFolder: 'Chọn thư mục…',
+    voltiusLead:
+      'File xuất từ Voltius (Settings → Import/Export → Export, JSON). Thư mục thành group. Bản xuất thường chứa mật khẩu và khóa ở dạng văn bản thuần: xóa file khi xong, hoặc xuất bản có mã hóa.',
+    voltiusNoFile: 'Chưa chọn file xuất',
+    voltiusChooseTitle: 'Chọn file xuất của Voltius',
+    voltiusEmpty: 'Không có kết nối SSH nào trong file xuất này.',
+    voltiusPassphrase: 'File xuất này được mã hóa. Passphrase của nó:',
+    voltiusOpen: 'Mở',
+    voltiusPasswords: 'Nhập cả mật khẩu',
+    voltiusPasswordsHint:
+      'Lưu vào keychain của máy này, chỉ cho các server mà lần nhập này thêm vào. Đổi lựa chọn này sẽ đọc lại file.',
+    passwordTag: 'mật khẩu',
+    appNotes: {
+      password: 'Mật khẩu của nó không được nhập: sẽ hỏi khi kết nối.',
+      keyInApp: (app: string) =>
+        `Khóa của nó nằm lại trong ${app}: Davish thử SSH agent và các khóa trong ~/.ssh.`,
+      keyMissing: 'Không thấy file khóa nó chỉ tới: chọn file khác trong Sửa server.',
+      moreKeys: 'Chỉ dùng file khóa đầu tiên của nó.',
+      proxy: 'Proxy của nó không được nhập: đặt jump host trong Sửa server nếu cần.',
+      tunnel: 'Chuyển tiếp cổng của nó không được nhập: mở trong Cổng.',
+      knock: 'Port knocking của nó không được nhập.',
+      netbird: 'Đăng nhập NetBird của nó không được nhập.',
+      jumpMissing:
+        'Không tìm thấy jump host của nó: nó kết nối trực tiếp cho tới khi bạn đặt jump host trong Sửa server.',
+    },
+    appSkips: {
+      protocol: 'Không phải SSH',
+      noHost: 'Không có tên host',
+      badHost: (v: string) => `Davish không dùng được “${v}” làm tên host`,
+      badUser: (v: string) => `Davish không dùng được “${v}” làm tên user`,
+    },
     ansibleLead:
       'Inventory dạng INI (ví dụ /etc/ansible/hosts). Davish chỉ đọc file: group chỉ để chọn cho nhanh, không được lưu; mật khẩu trong file không bao giờ được đọc. Host dùng template ({{ }}), giá trị Vault hoặc kết nối không phải SSH được bỏ qua.',
     noFile: 'Chưa chọn inventory',
@@ -1714,10 +2028,37 @@ const vi = {
       sshArgs: (names: string) => `tùy chọn ssh không được nhập: ${names}`,
     },
   },
+  savedLogins: {
+    title: 'Thông tin đăng nhập đã lưu',
+    none: 'Chưa lưu thông tin đăng nhập nào. Lưu từ form server.',
+    remove: 'Xóa',
+    removeTitle: (name: string) => `Xóa “${name}”?`,
+    removeBody:
+      'Chỉ xóa thông tin đăng nhập đã lưu cùng mật khẩu hoặc passphrase của nó. Các server đã được điền từ nó vẫn giữ bản riêng.',
+    password: 'mật khẩu',
+    agent: 'SSH agent',
+    secretSaved: 'đã lưu bí mật',
+  },
   serverDialog: {
     addTitle: 'Thêm server qua SSH',
     editTitle: 'Sửa server',
     duplicateTitle: 'Nhân bản server',
+    protocol: 'Kết nối',
+    protocolSSH: 'SSH',
+    protocolSSHHint: 'Terminal, dịch vụ, Docker và các app khác.',
+    protocolSFTP: 'Chỉ SFTP',
+    protocolSFTPHint: 'Chỉ Files, không mở shell. Dành cho tài khoản chỉ cho phép SFTP.',
+    protocolRDP: 'RDP',
+    protocolRDPHint: 'Mở Remote Desktop của máy này. Davish không mở shell.',
+    protocolContainer: 'Container',
+    protocolContainerHint:
+      'Terminal, file và các app khác trong một container trên máy này, qua docker exec. Không cần SSH.',
+    domain: 'Miền',
+    domainHint: 'Không bắt buộc. Không phải mật khẩu.',
+    passwordWindows:
+      'Trên Windows mật khẩu còn nằm trong Credential Manager, ngoài khóa của Davish.',
+    passwordLinux:
+      'Trên Linux cần lưu mật khẩu. FreeRDP không hỏi được ở đây. Chứng chỉ đầu tiên được nhớ; chứng chỉ khác sau đó bị từ chối.',
     name: 'Tên hiển thị',
     namePlaceholder: 'ví dụ: dangth-vps',
     host: 'Host',
@@ -1735,6 +2076,14 @@ const vi = {
     passphrase: 'Passphrase (nếu key có)',
     password: 'Mật khẩu',
     secretSaved: 'Đã lưu trong keychain. Để trống để giữ nguyên.',
+    savedLogin: 'Thông tin đăng nhập đã lưu',
+    savedLoginNone: 'Không dùng',
+    savedLoginHint:
+      'User và khóa được điền sẵn; mật khẩu hoặc passphrase của nó được chép sang server này khi bạn lưu.',
+    keepLogin: 'Lưu thông tin đăng nhập này cho server khác',
+    loginName: 'Tên thông tin đăng nhập',
+    keepLoginHint:
+      'Mật khẩu hoặc passphrase được cất trong keychain hệ thống, không bao giờ vào file. Chọn nó trong form này cho server tiếp theo.',
     secretHint: 'Lưu trong keychain của hệ điều hành, không ghi ra file.',
     tag: 'Nhãn',
     tagNone: 'Không',
@@ -1742,6 +2091,10 @@ const vi = {
     tagHint: 'Hiện cạnh tên server để phân biệt môi trường. Màu bên dưới dùng để tô nhãn.',
     group: 'Nhóm',
     groupPlaceholder: 'ví dụ my-amazing-app',
+    notes: 'Ghi chú',
+    notesPlaceholder: 'Server chạy gì, của ai, deploy thế nào…',
+    notesHint:
+      'Markdown, lưu trên máy này và đưa vào README. Không dùng cho mật khẩu: mật khẩu để ở phần đăng nhập phía trên.',
     groupHint: 'Các server cùng nhóm được xếp chung trong Tất cả server.',
     color: 'Màu',
     colorNone: 'Không màu',
@@ -1756,9 +2109,6 @@ const vi = {
     proxyHint:
       'Một lệnh shell mà stdin/stdout của nó mang kết nối, giống ProxyCommand của ssh, dành cho server sau một relay như websocat. Token %h, %p, %r được thay bằng host, port và user.',
     addContainerTitle: 'Thêm container',
-    kind: 'Kết nối tới',
-    kindSsh: 'Máy chủ SSH',
-    kindContainer: 'Container Docker',
     runtime: 'Môi trường',
     runtimeDocker: 'Container',
     runtimeSandbox: 'Docker sandbox',
@@ -1782,6 +2132,7 @@ const vi = {
     confirmDeleteButton: 'Xóa',
   },
   connError: {
+    viewNewKey: 'Xem key mới…',
     title: (name: string) => `Không kết nối được “${name}”`,
     hint: 'Ô bên dưới ghi rõ lỗi gì. Sao chép rồi gửi kèm khi báo lỗi: trong đó không có mật khẩu, key, địa chỉ server hay tên user.',
     copy: 'Sao chép lỗi',
@@ -1794,6 +2145,15 @@ const vi = {
     reconnect: 'Kết nối lại',
     details: 'Chi tiết',
   },
+  loginCheck: {
+    title: 'Hoàn tất đăng nhập',
+    body: (name: string, host: string) =>
+      `${name} (${host}) yêu cầu bạn hoàn tất đăng nhập rồi mới cho Davish vào. Mở link, đăng nhập, Davish sẽ tự kết nối. Davish chờ tối đa 5 phút.`,
+    hint: 'Link này do server gửi. Hãy xem nó dẫn tới đâu trước khi đăng nhập.',
+    waiting: 'Đang chờ bạn đăng nhập xong trên trình duyệt…',
+    open: 'Mở link',
+    cancel: 'Hủy',
+  },
   hostKey: {
     title: 'Xác nhận server lần đầu',
     body: (host: string) =>
@@ -1802,14 +2162,27 @@ const vi = {
     fingerprint: 'Fingerprint',
     accept: 'Tin tưởng và kết nối',
     reject: 'Hủy',
+    changed: {
+      title: (name: string) => `Host key của ${name} đã đổi`,
+      warn: 'Key server vừa đưa ra khác key Davish đã lưu. Có thể server được cài lại hoặc đổi key, nhưng cũng có thể có người đứng giữa đang đọc trộm kết nối. Chỉ thay khi bạn biết vì sao key đổi và đã so vân tay mới với vân tay trên chính server.',
+      check: 'Trên server, lệnh này in vân tay thật để so:',
+      host: 'Server',
+      remove: 'Sẽ xóa khỏi known_hosts của Davish',
+      add: 'Key mới server đưa ra',
+      type: (host: string) => `Gõ ${host} để xác nhận`,
+      replace: 'Thay key và kết nối',
+      loading: 'Đang đọc key…',
+      none: 'Davish không giữ key nào khác cho server này.',
+    },
   },
   proxyConfirm: {
     title: (name: string) => `Chạy lệnh này để kết nối tới ${name}?`,
-    body: 'Server này được kết nối qua một lệnh chạy trên máy này, như ssh làm với ProxyCommand. Lệnh không được gõ ở đây (ví dụ nhập từ file cấu hình), nên Davish hỏi một lần. Đây là dòng sẽ chạy:',
+    body: 'Server này được kết nối qua một lệnh chạy trên máy này, như ssh làm với ProxyCommand. Davish hỏi một lần trước khi chạy lệnh lần đầu, dù bạn tự gõ hay nhập từ file cấu hình. Đây là dòng sẽ chạy:',
     action: 'Chạy và nhớ',
     note: 'Davish sẽ hỏi lại nếu lệnh thay đổi.',
   },
   notifications: {
+    clearAll: 'Xóa tất cả',
     showDisk: 'Xem ổ đĩa',
     title: 'Thông báo',
     empty: 'Không có thông báo',
@@ -1827,6 +2200,8 @@ const vi = {
     showLogs: 'Xem log',
     certExpiring: (server: string) => `Chứng chỉ TLS trên ${server} sắp hết hạn`,
     certExpired: (server: string) => `Chứng chỉ TLS trên ${server} đã hết hạn`,
+    certRenewHint:
+      'Chứng chỉ Let’s Encrypt được gia hạn 30 ngày trước khi hết hạn, nên có thể việc tự gia hạn không chạy. Kiểm tra mục Tự gia hạn HTTPS trong Nginx.',
     certBody: (path: string, days: number) =>
       days >= 0 ? `${path} còn ${days} ngày.` : `${path} hết hạn ${-days} ngày trước.`,
   },
@@ -1840,7 +2215,12 @@ const vi = {
     label: 'Dock',
     open: 'Mở',
     show: 'Hiện',
-    keep: 'Giữ trên Dock',
+    keepAll: 'Giữ trên Dock ở mọi server',
+    keepOnlyOn: (server: string) => `Chỉ giữ trên Dock ở ${server}`,
+    keepOn: (server: string) => `Giữ trên Dock ở ${server}`,
+    removeAll: 'Bỏ khỏi Dock ở mọi server',
+    removeOnlyFrom: (server: string) => `Chỉ bỏ khỏi Dock ở ${server}`,
+    remove: 'Bỏ khỏi Dock',
     close: 'Đóng',
   },
   launchpad: {
@@ -1849,7 +2229,10 @@ const vi = {
     none: 'Không có app nào khớp.',
     pin: (app: string) => `Ghim ${app} vào Dock`,
     unpin: (app: string) => `Bỏ ${app} khỏi Dock`,
+    unpinHere: (app: string, server: string) => `Bỏ ${app} khỏi Dock ở ${server}`,
     unavailable: (os: string) => `Chưa hỗ trợ cho server ${os}`,
+    unavailableSFTP: 'Chỉ SFTP: app này cần shell',
+    unavailableRDP: 'Remote Desktop mở bên ngoài Davish',
     hint: '←→↑↓ chọn · Enter mở · Esc đóng',
     all: 'Tất cả',
     recent: 'Gần đây',
@@ -1863,7 +2246,8 @@ const vi = {
       system: 'Hệ thống',
     },
     resetDock: 'Khôi phục Dock mặc định',
-    resetConfirm: 'Bấm lần nữa để khôi phục',
+    resetAll: 'Ở mọi server',
+    resetOn: (server: string) => `Chỉ ở ${server}`,
   },
   deploys: {
     doneTitle: (repo: string, server: string) => `Đã deploy ${repo} trên ${server}`,
@@ -1992,10 +2376,22 @@ const vi = {
     copy: 'Sao chép',
     paste: 'Dán',
     selectAll: 'Chọn tất cả',
+    inputRefused: 'Không gõ lệnh này: có ký tự điều khiển',
     mockBanner:
       '\x1b[33mPhiên mô phỏng:\x1b[0m không có kết nối SSH thật. Gõ \x1b[1mhelp\x1b[0m để xem lệnh.',
   },
   files: {
+    tabs: {
+      open: 'Mở trong tab mới',
+      label: 'Tab',
+      new: 'Tab mới',
+      close: 'Đóng tab',
+      next: 'Tab kế tiếp',
+      previous: 'Tab trước',
+    },
+    recent: 'Gần đây',
+    recentClear: 'Xóa danh sách thư mục mở gần đây của server này',
+    recentClearShort: 'Xóa',
     places: 'Vị trí',
     back: 'Quay lại',
     forward: 'Đi tới',
@@ -2083,12 +2479,73 @@ const vi = {
     cancel: 'Hủy',
     deleteTitle: (name: string) => `Xóa “${name}”?`,
     deleteFile: 'File sẽ bị xóa vĩnh viễn trên server, không có thùng rác.',
+    sftpOnlyNeedsShell: 'Server này chỉ có SFTP. Việc này cần shell, nên không làm được.',
     deleteDir: 'Thư mục trống sẽ bị xóa vĩnh viễn trên server.',
     deleteNonEmpty:
       'Thư mục này còn nội dung. Toàn bộ file và thư mục con sẽ bị xóa vĩnh viễn trên server, không có thùng rác.',
     deleteLink: 'Chỉ liên kết bị xóa, thứ nó trỏ tới vẫn còn.',
     typeName: (name: string) => `Gõ “${name}” để xác nhận`,
+    compressManyTitle: (n: number) => `Nén ${n.toLocaleString('vi')} mục`,
+    compressManyHint: 'Các mục được nén vào một file tên Archive, nằm cạnh chúng; không ghi đè gì.',
+    compressManyAction: (n: number) => `Nén ${n.toLocaleString('vi')} mục…`,
+    copyToManyTitle: (n: number) => `Chép ${n.toLocaleString('vi')} mục sang server khác`,
+    copyToManyAction: (n: number) => `Chép ${n.toLocaleString('vi')} mục sang server khác…`,
+    dragManyHint: 'Thả vào thư mục của server khác ở thanh bên để chép',
+    perm: {
+      menu: 'Quyền…',
+      title: (name: string) => `Quyền của “${name}”`,
+      manyTitle: (n: number) => `Quyền của ${n.toLocaleString('vi')} mục`,
+      mode: 'Mode',
+      owner: 'Chủ sở hữu',
+      group: 'Nhóm',
+      others: 'Người khác',
+      read: 'Đọc',
+      write: 'Ghi',
+      run: 'Chạy',
+      keep: (name: string) => `Giữ nguyên (${name})`,
+      linksLeft: (n: number) =>
+        `Bỏ qua ${n.toLocaleString('vi')} liên kết: quyền của liên kết là quyền của thứ nó trỏ tới.`,
+      noAccounts:
+        'Không đọc được danh sách user và nhóm của server, nên chủ sở hữu và nhóm giữ nguyên.',
+      notInside: 'Chỉ các mục này thay đổi; những gì bên trong thư mục giữ quyền riêng của chúng.',
+      ssh: 'Mục này nằm trong thư mục .ssh. SSH từ chối khóa mà người khác đọc hoặc ghi được, nên đặt sai quyền ở đây có thể khiến bạn không đăng nhập được server này.',
+      nothing: 'Chưa có gì để thay đổi.',
+      apply: 'Áp dụng',
+      applying: 'Đang áp dụng…',
+    },
+    move: {
+      menu: 'Chuyển tới…',
+      title: (name: string) => `Chuyển “${name}”`,
+      manyTitle: (n: number) => `Chuyển ${n.toLocaleString('vi')} mục`,
+      dest: 'Vào thư mục',
+      parent: 'Thư mục cha',
+      real: (path: string) => `Thư mục đó là ${path}.`,
+      conflicts: (n: number) =>
+        `${n.toLocaleString('vi')} tên đã có trong thư mục đó. Không mục nào được chuyển cho tới khi đổi tên hoặc gỡ chúng ở đó.`,
+      taken: 'đã có ở đó',
+      hint: 'Không ghi đè gì: một tên đã có trong thư mục sẽ dừng việc chuyển.',
+      action: 'Chuyển',
+      moving: 'Đang chuyển…',
+      stopped: (why: string) => `Đã dừng: ${why} Những mục chuyển trước đó vẫn nằm ở thư mục mới.`,
+      done: (n: number) => `Đã chuyển ${n.toLocaleString('vi')} mục`,
+      dropHere: (name: string) => `Thả để chuyển vào “${name}”`,
+    },
     deleting: 'Đang xóa…',
+    nSelected: (n: number) => `Đã chọn ${n.toLocaleString('vi')}`,
+    selectedCount: (n: number, size: string) => `Đã chọn ${n.toLocaleString('vi')} · ${size}`,
+    downloadMany: (n: number) => `Tải về ${n.toLocaleString('vi')} mục`,
+    deleteManyTitle: (n: number) => `Xóa ${n.toLocaleString('vi')} mục?`,
+    deleteManyAction: (n: number) => `Xóa ${n.toLocaleString('vi')} mục`,
+    deleteMany: 'Các mục này sẽ bị xóa hẳn khỏi server, không có thùng rác.',
+    deleteManyNonEmpty: (n: number) =>
+      `Các mục này sẽ bị xóa hẳn khỏi server, không có thùng rác. ${n} thư mục còn nội dung: mọi thứ bên trong cũng bị xóa.`,
+    deleteManyOrder:
+      'Xóa lần lượt từng mục theo thứ tự này; mục đầu tiên lỗi sẽ dừng các mục còn lại.',
+    manyLink: 'chỉ liên kết',
+    manyNonEmpty: 'thư mục có nội dung',
+    manyEmptyDir: 'thư mục trống',
+    manyStopped: (name: string, done: number, total: number, why: string) =>
+      `Dừng ở “${name}” sau khi xóa ${done}/${total}: ${why}`,
     renameTitle: (name: string) => `Đổi tên “${name}”`,
     newName: 'Tên mới',
     renameSlash: 'Tên không được chứa dấu /.',
@@ -2178,6 +2635,20 @@ const vi = {
       'Unfold line': 'Mở rộng dòng',
     },
   },
+  viewer: {
+    emptyTitle: 'Chưa mở file nào',
+    emptyHint: 'Bấm đúp vào một ảnh hoặc video MP4 trong Files.',
+    cannotShow: (name: string) =>
+      `Không hiển thị được ${name}: file không còn, không đọc được hoặc không phải ảnh mà hệ thống này vẽ được.`,
+    cannotPlay: (name: string) =>
+      `Không phát được ${name} ở đây: hệ thống này không có bộ giải mã cho định dạng của nó. Hãy tải về để phát ở nơi khác.`,
+    noVideoHere: (name: string) =>
+      `Không phát được ${name}: cửa sổ Xem ảnh chưa phát video trên Linux. Hãy tải về để phát ở nơi khác.`,
+    disconnected: 'Server chưa được kết nối. File sẽ hiện lại khi kết nối lại.',
+    prev: 'File trước',
+    next: 'File sau',
+    count: (i: number, n: number) => `${i} / ${n}`,
+  },
   transfers: {
     uploadFailed: (name: string) => `Tải lên “${name}” thất bại`,
     downloadFailed: (name: string) => `Tải xuống “${name}” thất bại`,
@@ -2209,8 +2680,252 @@ const vi = {
     openFolder: 'Mở thư mục',
     route: (from: string, to: string) => `${from} → ${to}`,
   },
+  sync: {
+    title: 'Tài khoản davish.app',
+    beta: 'Beta',
+    intro:
+      'Liên kết máy này với tài khoản davish.app để đồng bộ server, cài đặt và lệnh đã lưu, mã hóa đầu cuối. Không đăng nhập thì Davish vẫn dùng như cũ, không gì rời khỏi máy.',
+    signIn: 'Đăng nhập',
+    create: 'Tạo tài khoản',
+    waiting: 'Xác nhận mã này trên davish.app',
+    codeHint: 'Chỉ xác nhận khi trình duyệt hiện đúng mã này.',
+    openAgain: 'Mở lại trang',
+    signedInAs: (email: string) => `Đã đăng nhập: ${email}`,
+    devices: (n: number) =>
+      n === 1 ? '1 thiết bị đang đăng nhập' : `${n} thiết bị đang đăng nhập`,
+    signOut: 'Đăng xuất',
+    signOutHint: 'Đăng xuất vẫn giữ nguyên mọi server, cài đặt và lệnh đã lưu trên máy này.',
+    noKeychain:
+      'Máy này không có keychain nên không lưu được phiên đăng nhập: lần mở Davish sau phải đăng nhập lại.',
+    keys: {
+      title: 'Đồng bộ mã hóa',
+      noneIntro:
+        'Bật sync để đặt passphrase cho tài khoản. Dữ liệu được mã hóa trên máy trước khi gửi đi; server không đọc được.',
+      turnOn: 'Bật sync…',
+      passphrase: 'Passphrase',
+      passphraseHint:
+        'Ít nhất 10 ký tự, khác mật khẩu đăng nhập davish.app. Davish không bao giờ gửi passphrase đi.',
+      repeat: 'Nhập lại passphrase',
+      mismatch: 'Hai passphrase chưa khớp.',
+      create: 'Tạo khóa',
+      working: 'Đang làm…',
+      kitTitle: 'Bộ khẩn cấp',
+      kitIntro:
+        'Chỉ hiện một lần. Cất ở nơi an toàn, ngoài máy này: in ra giấy hoặc lưu trong trình quản lý mật khẩu.',
+      secretKey: 'Secret Key',
+      secretKeyHint: 'Cần cùng passphrase khi thêm máy mới.',
+      recoveryKey: 'Recovery key',
+      recoveryKeyHint: 'Mở được tài khoản khi quên passphrase.',
+      warning: 'Davish không khôi phục được dữ liệu nếu bạn mất cả passphrase lẫn recovery key.',
+      copy: 'Sao chép',
+      copied: 'Đã sao chép',
+      save: 'Lưu ra file…',
+      saveTitle: 'Lưu Bộ khẩn cấp',
+      saved: (path: string) => `Đã lưu: ${path}`,
+      confirm: 'Tôi đã cất Bộ khẩn cấp ở nơi an toàn',
+      done: 'Xong',
+      lockedIntro:
+        'Tài khoản đã bật sync. Mở khóa trên máy này bằng passphrase và Secret Key trong Bộ khẩn cấp.',
+      recoveryIntro:
+        'Recovery key mở được khóa của tài khoản. Hãy chọn passphrase mới: bạn sẽ nhận Secret Key mới trong một Emergency Kit mới, và các máy khác sẽ hỏi Secret Key đó ở lần mở khóa tới.',
+      newPassphrase: 'Passphrase mới',
+      currentPassphrase: 'Passphrase hiện tại',
+      changePassphrase: 'Đổi passphrase…',
+      changeButton: 'Đổi passphrase',
+      changeHint:
+        'Dữ liệu đã đồng bộ giữ nguyên, Secret Key và recovery key vẫn dùng được. Các máy khác sẽ hỏi passphrase mới ở lần mở khóa tới.',
+      changed: 'Đã đổi passphrase.',
+      resetButton: 'Mở khóa và đặt passphrase',
+      lostBoth: 'Mất cả hai?',
+      lostBothText:
+        'Không có passphrase cùng Secret Key, hoặc recovery key, thì không ai mở được dữ liệu đã đồng bộ, kể cả davish.app: dữ liệu được mã hóa bằng khóa chỉ bạn có, và không có cách đặt lại nào lấy lại được.',
+      lostBothHere:
+        'Mọi thứ trên máy này vẫn giữ nguyên, và máy nào còn đang mở khóa thì vẫn tiếp tục đồng bộ.',
+      rekeyedIntro:
+        'Khóa của tài khoản vừa được đổi trên một máy khác. Nhập passphrase và Secret Key mới trong Emergency Kit mới để tiếp tục đồng bộ trên máy này.',
+      unlock: 'Mở khóa',
+      useRecovery: 'Dùng recovery key',
+      usePassphrase: 'Dùng passphrase và Secret Key',
+      unlocked: 'Sync đã mở khóa trên máy này.',
+      unlockedHint: 'Liên kết máy này ở bên dưới để gộp dữ liệu của nó với tài khoản.',
+      fileHead: 'Bộ khẩn cấp Davish',
+      fileMade: (date: string, email: string) => `Tạo lúc ${date} cho ${email}`,
+      fileKeep:
+        'Giữ file này ở nơi an toàn, ngoài máy tính. Ai có Secret Key này và passphrase của bạn, hoặc có recovery key, sẽ mở được dữ liệu đã đồng bộ.',
+      errors: {
+        passphrase_short: 'Passphrase cần ít nhất 10 ký tự.',
+        passphrase_common: 'Passphrase này quá phổ biến. Hãy chọn một câu của riêng bạn.',
+        keys_exist: 'Tài khoản đã bật sync từ máy khác. Hãy mở khóa bằng Bộ khẩn cấp.',
+        wrong_unlock: 'Passphrase, Secret Key hoặc recovery key không đúng.',
+        key_typo: 'Khóa gõ chưa đúng. Kiểm tra lại từng ký tự.',
+        key_changed:
+          'Khóa của tài khoản khác với lần trước trên máy này, nên Davish dừng sync. Hãy kiểm tra từ một máy khác của bạn.',
+        new_epoch:
+          'Khóa của tài khoản đã đổi hơn một lần kể từ lần cuối máy này đồng bộ, nên máy không kiểm tra được. Hãy đăng xuất rồi đăng nhập lại máy này, sau đó mở khóa bằng Emergency Kit.',
+        secret_key_needed: 'Máy này không giữ Secret Key. Hãy nhập Secret Key trong Emergency Kit.',
+        not_unlocked: 'Hãy mở khóa đồng bộ trên máy này trước.',
+        record_unreadable:
+          'Có một bản ghi của tài khoản không mở được bằng khóa của nó, nên khóa chưa được đổi.',
+        rekeyed_elsewhere:
+          'Khóa vừa được đổi trên một máy khác. Hãy mở khóa đồng bộ bằng khóa mới trước.',
+        revoke_self: 'Muốn gỡ máy này khỏi tài khoản thì hãy đăng xuất.',
+        keys_busy: 'Khóa của tài khoản vừa bị đổi trên một máy khác. Hãy thử lại.',
+      },
+    },
+    deviceList: {
+      title: 'Thiết bị',
+      thisComputer: 'Máy này',
+      lastSeen: (when: string) => `hoạt động lần cuối ${when}`,
+      revoked: 'Đã đăng xuất',
+      revoke: 'Đăng xuất…',
+      none: 'Không có thiết bị nào.',
+      confirmTitle: (name: string) => `Đăng xuất “${name}”?`,
+      confirmEffect: (name: string) =>
+        `“${name}” bị đăng xuất khỏi tài khoản ngay lập tức và ngừng đồng bộ. Máy đó vẫn giữ các server, cài đặt và lệnh đã lưu mà nó đang có: không có gì bị xóa trên máy đó.`,
+      confirmRekey:
+        'Sau đó bạn có thể đổi khóa của tài khoản, để máy đó không đọc được những gì đồng bộ từ lúc ấy trở đi.',
+      confirmRekeyLocked:
+        'Để máy đó không đọc được những gì đồng bộ từ lúc ấy trở đi, hãy mở khóa đồng bộ trên máy này rồi đổi khóa của tài khoản.',
+      confirmButton: 'Đăng xuất máy đó',
+      rekeyHint: 'Khóa mới khiến máy đã đăng xuất không đọc được những gì đồng bộ tiếp theo.',
+      rekeyOpen: 'Đổi khóa…',
+      rekeyTitle: 'Đổi khóa của tài khoản',
+      rekeyAfterRevoke: (name: string) =>
+        `“${name}” đã bị đăng xuất. Hãy đổi khóa ngay để máy đó không đọc được những gì đồng bộ từ giờ.`,
+      rekeyEffect:
+        'Mọi bản ghi được mã hóa lại bằng khóa mới. Bạn nhận Secret Key mới và recovery key mới, khóa cũ hết tác dụng; các máy khác sẽ hỏi passphrase và Secret Key mới một lần. Máy đã đăng xuất vẫn giữ những gì nó đã tải về.',
+      rekeyButton: 'Đổi khóa',
+      rekeyLater: 'Để sau',
+      rekeyKitIntro:
+        'Chỉ hiện một lần. Cả hai khóa đều mới: hãy thay Emergency Kit cũ bằng bản này, và dùng Secret Key này trên các máy khác.',
+      newTitle: (name: string) => `Một máy mới vừa đăng nhập: ${name}`,
+      newBody:
+        'Nếu không phải bạn, hãy đăng xuất máy đó trong Cài đặt → Tài khoản rồi đổi khóa của tài khoản.',
+    },
+    link: {
+      title: 'Máy này và tài khoản',
+      intro:
+        'Liên kết sẽ gộp dữ liệu trên máy này với tài khoản. Davish cho xem mọi thay đổi trước, và sao lưu server cùng cài đặt của máy này trước khi ghi bất cứ thứ gì.',
+      start: 'Liên kết máy này…',
+      checking: 'Đang đọc tài khoản…',
+      linkedTo: (email: string) => `Máy này đã liên kết với ${email}.`,
+      linkedHint: 'Máy này đang đồng bộ với tài khoản ở chế độ nền.',
+      unfinished: (email: string) => `Việc liên kết với ${email} chưa xong.`,
+      unfinishedHint:
+        'Tiếp tục để hoàn tất, hoặc huỷ: những gì đã ghi trên máy này vẫn giữ, và bản sao lưu vẫn còn.',
+      resume: 'Tiếp tục',
+      cancelLink: 'Huỷ liên kết',
+      previewTitle: 'Liên kết sẽ làm gì',
+      otherAccount: (before: string, now: string) =>
+        `Máy này trước đây đã liên kết với ${before}. Liên kết với ${now} sẽ gộp dữ liệu của máy này vào cả tài khoản đó.`,
+      otherAccountConfirm: 'Đúng, liên kết với tài khoản này',
+      upload: 'Chỉ có trên máy này: sẽ được tải lên',
+      add: 'Chỉ có trong tài khoản: sẽ được thêm vào máy này',
+      differ: 'Có ở cả hai nhưng khác nhau: bản sửa sau cùng được giữ',
+      same: 'Đã giống nhau',
+      kept: 'Giữ trên máy này, không tải lên',
+      keptDeleted: 'đã bị xoá trong tài khoản',
+      keptInvalid: 'thiết bị khác không đọc được',
+      newerHere: 'mới hơn ở máy này',
+      newerAccount: 'mới hơn trong tài khoản',
+      unreadable: (n: number) =>
+        n === 1
+          ? '1 mục trong tài khoản không đọc được và được giữ nguyên ở đó.'
+          : `${n} mục trong tài khoản không đọc được và được giữ nguyên ở đó.`,
+      pairsTitle: 'Có lẽ là cùng một server',
+      pairsHint:
+        'Cùng host, user và port nhưng mang hai tên. Gộp sẽ giữ bản của tài khoản và chuyển mật khẩu đã lưu cùng cài đặt của máy này sang đó.',
+      join: 'Gộp',
+      keepBoth: 'Giữ cả hai',
+      nothing: 'Không có gì thay đổi: máy này và tài khoản đã khớp nhau.',
+      types: { server: 'Server', setting: 'Cài đặt', snippet: 'Lệnh đã lưu' },
+      merge: 'Liên kết',
+      working: 'Đang liên kết…',
+      result: (uploaded: number, added: number, updated: number, joined: number) =>
+        `Đã liên kết: tải lên ${uploaded}, thêm ${added}, cập nhật ${updated}, gộp ${joined}.`,
+      notJoined:
+        'Những server sau vẫn là hai server, vì mật khẩu đã lưu khác nhau hoặc keychain bị lỗi:',
+      restart: 'Khởi động lại Davish để mọi cửa sổ dùng server đã gộp.',
+      restartNow: 'Khởi động lại ngay',
+      backups: 'Bản sao lưu trước khi liên kết',
+      restore: 'Khôi phục…',
+      restoreTitle: (when: string) => `Khôi phục bản sao lưu lúc ${when}`,
+      restoreHint: 'Chỉ máy này thay đổi. Tài khoản vẫn giữ mọi thứ.',
+      restoreRemove: 'Xoá khỏi máy này',
+      restoreSecrets: 'kèm mật khẩu đã lưu',
+      restoreAdd: 'Đưa trở lại',
+      restoreChange: 'Đổi về như cũ',
+      restoreSettings: (n: number) =>
+        n === 1 ? '1 cài đặt đổi về như cũ' : `${n} cài đặt đổi về như cũ`,
+      restoreNothing: 'Bản sao lưu này đã khớp với máy hiện tại: không có gì để khôi phục.',
+      restoreApply: 'Khôi phục',
+      restored: 'Đã khôi phục.',
+      historyTitle: 'Bản bị thay khi đồng bộ',
+      historyHint:
+        'Khi máy này và một máy khác cùng sửa một thứ, bản sửa sau được giữ; bản còn lại nằm ở đây 30 ngày.',
+      historyHere: 'bản của máy này',
+      historyAccount: 'bản của tài khoản',
+      historyConfirm: (name: string) =>
+        `Đưa bản này của ${name} trở lại máy này? Nó thay cho bản hiện tại, và đồng bộ sẽ gửi nó tới các máy khác của bạn.`,
+      historyRestored: 'Đã khôi phục; đồng bộ sẽ gửi đi.',
+      deletedTitle: (n: number) => `Đồng bộ đã xoá ${n} mục`,
+      undo: 'Hoàn tác',
+      undoFailed: 'Không hoàn tác được',
+      heldIncomingTitle: (n: number) => `Đã bị xoá trong tài khoản: ${n}`,
+      heldIncomingHint:
+        'Một máy khác đã xoá những mục này, và chúng vẫn còn ở đây. Đồng bộ chỉ xoá nhiều như vậy khi bạn đồng ý.',
+      heldOutgoingTitle: (n: number) => `Không còn trên máy này: ${n}`,
+      heldOutgoingHint:
+        'Những mục này không còn ở đây nhưng vẫn còn trong tài khoản. Đồng bộ chỉ xoá nhiều như vậy trên các máy khác của bạn khi bạn đồng ý.',
+      keepThem: 'Giữ lại',
+      putBack: 'Đưa trở lại máy này',
+      deleteHere: (n: number) => `Xoá ${n} mục trên máy này`,
+      deleteEverywhere: (n: number) => `Xoá ${n} mục ở mọi máy`,
+      heldDeleted: 'Đã xoá.',
+      heldChanged:
+        'Có thêm mục bị xóa trong lúc danh sách này đang mở, nên chưa làm gì cả. Hãy xem lại danh sách.',
+      heldKept: 'Đã giữ lại; đồng bộ sẽ gửi chúng trở lại.',
+      outboxOpen: 'Xem dữ liệu sẽ gửi đi…',
+      outboxTitle: 'Đồng bộ gửi đi những gì',
+      outboxHint:
+        'Đây là tất cả những gì server nhận: ID bản ghi, phiên bản, kích thước và dữ liệu đã mã hoá mà server không đọc được. Cột cuối là mục trên máy này, hiện ra để bạn đối chiếu; nó không bao giờ được gửi đi. Mỗi lần gửi đều mã hoá lại với giá trị ngẫu nhiên mới, nên dữ liệu bạn chép sẽ khác với dữ liệu được gửi.',
+      outboxNext: (n: number) => `Lô kế tiếp: ${n}`,
+      outboxNothing: 'Không có gì đang chờ gửi.',
+      outboxRecord: 'Bản ghi',
+      outboxVersion: 'Phiên bản',
+      outboxSize: 'Kích thước',
+      outboxCiphertext: 'Dữ liệu mã hoá (phần đầu)',
+      outboxPlain: 'Trên máy này (không gửi đi)',
+      outboxDeletion: 'lệnh xoá',
+      outboxCopy: 'Chép JSON của lô',
+      outboxCopied: 'Đã chép',
+      outboxLast: (when: string) => `Lô gần nhất server đã nhận, ${when}`,
+      errors: {
+        changed:
+          'Tài khoản hoặc máy này đã thay đổi kể từ lúc xem trước. Đây là bản xem trước mới.',
+        other_account: 'Hãy xác nhận liên kết với tài khoản này trước.',
+        undecided: 'Hãy chọn Gộp hoặc Giữ cả hai cho mọi cặp.',
+        other_link: 'Một lần liên kết với tài khoản khác chưa xong. Hãy huỷ nó trước.',
+        busy: 'Tài khoản liên tục thay đổi trong lúc tải lên. Mọi thứ đến giờ vẫn được giữ: thử lại sau ít phút.',
+        nothing_to_resume: 'Không có lần liên kết nào để tiếp tục.',
+        no_backup: 'Bản sao lưu đó không còn nữa.',
+        keys_not_held: 'Hãy mở khoá sync trên máy này trước.',
+        failed:
+          'Liên kết dừng lại vì không đọc hoặc ghi được dữ liệu của máy này. Log có chi tiết.',
+      },
+    },
+    errors: {
+      denied: 'Lần đăng nhập đã bị từ chối trên davish.app.',
+      expired: 'Mã đã hết hạn. Hãy đăng nhập lại.',
+      signed_out: 'Máy này đã bị đăng xuất khỏi davish.app. Hãy đăng nhập lại.',
+      network: 'Không kết nối được davish.app. Kiểm tra mạng rồi thử lại.',
+      bad_server: 'davish.app trả lời điều không mong đợi nên Davish đã dừng.',
+      rate_limited: 'Thử quá nhiều lần. Đợi một lát rồi thử lại.',
+    },
+  },
   settings: {
     general: 'Chung',
+    keyboard: 'Bàn phím',
     security: 'Bảo mật',
     account: 'Tài khoản',
     accountHint: 'Hồ sơ, khóa app',
@@ -2224,6 +2939,9 @@ const vi = {
       'Tên và ảnh chỉ lưu trên máy này, hiện ở Cài đặt và màn hình khóa. Không gửi đi đâu.',
     about: 'Về Davish',
     license: 'Mã nguồn mở, giấy phép GPL-3.0.',
+    support: 'Ủng hộ Davish',
+    supportHint: 'Nếu Davish giúp ích cho bạn, bạn có thể ủng hộ qua GitHub Sponsors.',
+    supportButton: 'Ủng hộ…',
     lockMoved: isMac
       ? 'Mật khẩu khóa app và Touch ID nằm ở Tài khoản.'
       : 'Mật khẩu khóa app nằm ở Tài khoản.',
@@ -2252,6 +2970,7 @@ const vi = {
       ko: '한국어',
       fr: 'Français',
       ar: 'العربية',
+      pt: 'Português (Brasil)',
     },
     langRestart:
       'Davish sẽ khởi động lại: terminal và chuyển file đang chạy sẽ dừng, server tự kết nối lại.',
@@ -2322,6 +3041,20 @@ const vi = {
     wallpaperDimHint: 'Làm tối ảnh để icon và chữ dễ đọc.',
     wallpaperHidden: 'Preset hiện tại đang ẩn ảnh. Bật Ảnh nền trong mục Hiệu năng.',
     menubar: 'Thanh menu',
+    mascotTitle: 'Linh vật báo tải',
+    mascotHint:
+      'Một linh vật nhỏ trên menu bar, đổi biểu cảm theo mức tải của từng chỉ số. Tắt để quay lại ô tròn.',
+    reorder: 'Kéo để đổi thứ tự',
+    mascotPick: 'Chọn linh vật',
+    mascotOff: 'Tắt',
+    mascotNames: {
+      cat: 'Mèo',
+      chick: 'Gà con',
+      frog: 'Ếch',
+      dracula: 'Dracula',
+      owl: 'Cú',
+      penguin: 'Cánh cụt',
+    },
     menubarStats: 'Số liệu trên thanh menu',
     menubarStatsHint:
       'Rê chuột vào một số liệu để xem biểu đồ 15 phút. GPU và Swap chỉ hiện khi server có.',
@@ -2357,8 +3090,12 @@ const vi = {
     editorIndents: { '2': '2 dấu cách', '4': '4 dấu cách', tab: 'Tab' },
     termFont: 'Font chữ',
     termFontHint:
-      'Một font đã cài trên máy này, chỉ cho Terminal. Để trống để dùng font mono bên dưới.',
+      'Một font đã cài trên máy này, chỉ cho Terminal. Để trống để dùng font mono trong Giao diện.',
     termFontPlaceholder: 'Mặc định',
+    systemFont: 'Font đã cài',
+    systemFontHint:
+      'Font đã cài trên máy này cho chữ mono trong Terminal, Editor và Logs. Để trống để dùng font mặc định của hệ thống.',
+    systemFontPlaceholder: 'Mặc định hệ thống',
     termCursor: 'Con trỏ',
     termCursors: { bar: 'Thanh', block: 'Khối', underline: 'Gạch chân' },
     termBlink: 'Con trỏ nhấp nháy',
@@ -2380,6 +3117,9 @@ const vi = {
     gpu: 'Tăng tốc GPU',
     gpuHint:
       'Vẽ bằng WebGL, nhanh hơn khi in output lớn. Nền terminal chuyển sang màu đặc thay cho kính mờ.',
+    rightClickActs: 'Chuột phải sao chép hoặc dán',
+    rightClickActsHint:
+      'Nhấp chuột phải để sao chép phần đã chọn, hoặc dán khi không có gì được chọn, thay vì mở menu. Giữ Ctrl hoặc Alt để mở menu.',
     termSolid: 'Nền đặc',
     termSolidHint:
       'Vẽ terminal trên màu đặc thay cho kính mờ. Luôn bật khi dùng tăng tốc GPU, Hiệu năng → Nền đặc hoặc bảng màu khác Davish.',
@@ -2426,6 +3166,12 @@ const vi = {
       'Hỏi GitHub Releases lúc mở app và mỗi 6 giờ. Đây là kết nối ra Internet duy nhất ngoài SSH; không gửi thông tin gì về bạn.',
     version: (v: string) => `Davish ${v}`,
     checkNow: 'Kiểm tra ngay',
+    gitAvatars: 'Ảnh tác giả trong Git',
+    gitAvatarsHint:
+      'Tải ảnh của tác giả commit và tài khoản GitHub của bạn từ GitHub và Gravatar; hai nơi này sẽ thấy tên tài khoản GitHub hoặc mã băm của email. Tắt thì Git chỉ hiện chữ viết tắt và Davish không kết nối tới đó.',
+    accountFeatures: 'Đồng bộ giữa các máy',
+    accountFeaturesHint:
+      'Server, cài đặt và lệnh đã lưu, mã hóa đầu cuối. Khi tắt, Davish không liên lạc với davish.app.',
     lockAfters: { 0: 'Không', 5: '5 phút', 15: '15 phút', 30: '30 phút', 60: '1 giờ' },
     sudoPrompt: 'Nhập mật khẩu sudo trong Davish',
     sudoPromptHint:
@@ -2452,6 +3198,39 @@ const vi = {
     minute: 'phút',
   },
   monitor: {
+    readme: {
+      open: 'README…',
+      title: (name: string) => `README của ${name}`,
+      intro:
+        'Viết từ những gì Davish đọc được trên server lúc này, chỉ đọc. Phần cuối là ghi chú của bạn trong cài đặt server. Việc cron chỉ ghi tên chương trình, không bao giờ ghi tham số.',
+      reading: 'Đang đọc server…',
+      again: 'Đọc lại',
+      copy: 'Sao chép',
+      copied: 'Đã sao chép',
+      copyFailed: 'Không sao chép được',
+      save: 'Lưu…',
+      saveTitle: 'Lưu README',
+      saved: (path: string) => `Đã lưu vào ${path}`,
+      words: {
+        generated: (date: string) => `Davish viết ngày ${date}`,
+        system: 'Hệ thống',
+        websites: 'Website',
+        services: 'Dịch vụ',
+        containers: 'Container',
+        ports: 'Cổng đang lắng nghe',
+        cron: 'Việc theo lịch',
+        notes: 'Ghi chú',
+        notesEmpty: 'Chưa có ghi chú: thêm trong cài đặt server.',
+        none: 'Không có.',
+        unreadable: (why: string) => `Không đọc được: ${why}`,
+        https: (until: string) => `HTTPS, chứng chỉ tới ${until}`,
+        httpsNoDate: 'HTTPS',
+        httpOnly: 'Chỉ HTTP',
+        disabled: 'đang tắt',
+        publicPort: 'mở ra Internet',
+        threads: (n: number) => `${n} luồng`,
+      },
+    },
     sections: 'Mục Monitor',
     overview: 'Tổng quan',
     processes: 'Tiến trình',
@@ -2696,6 +3475,9 @@ const vi = {
     refreshLog: 'Làm mới log',
   },
   docker: {
+    runtime: {
+      label: 'Công cụ container',
+    },
     justNow: 'vừa xong',
     ago: (n: number, unit: AgoUnit, about: boolean) =>
       `${about ? 'khoảng ' : ''}${n} ${AGO_UNITS[unit]} trước`,
@@ -2906,6 +3688,7 @@ const vi = {
     } as Record<string, string>,
     cpu: 'CPU',
     memory: 'Bộ nhớ',
+    publish: (port: number) => `Đưa :${port} lên domain với HTTPS…`,
     ports: 'Cổng',
     mounts: 'Thư mục gắn',
     error: 'Lỗi của Docker',
@@ -2947,6 +3730,80 @@ const vi = {
     logLoading: 'Đang đọc log…',
     refreshLog: 'Làm mới log',
     stderr: 'stderr',
+  },
+  ollama: {
+    title: 'Ollama',
+    offline: 'Kết nối server để quản lý các model Ollama của nó.',
+    finding: 'Đang tìm Ollama trên server…',
+    instances: 'Instance',
+    findAgain: 'Tìm lại',
+    add: 'Thêm instance…',
+    addTitle: 'Thêm một instance Ollama',
+    addHint:
+      'Nơi server tới được Ollama: 127.0.0.1 cho Ollama chạy ngay trên server hoặc cổng container mà nó publish, hoặc địa chỉ một máy khác trong mạng của server.',
+    host: 'Host',
+    port: 'Cổng',
+    addButton: 'Thêm',
+    testing: 'Đang kiểm tra…',
+    added: (v: string) => `Ollama ${v} trả lời ở đó.`,
+    remove: 'Bỏ khỏi danh sách',
+    source: { container: 'container', host: 'trên server', manual: 'thêm tay' },
+    none: 'Không tìm thấy Ollama trên server này.',
+    noneHint:
+      'Davish đã tìm container của image ollama và tiến trình ollama. Nếu Ollama của bạn nghe ở chỗ khác, hãy thêm theo cổng.',
+    dockerPassword: 'Docker trên server này cần sudo, nên chưa tìm trong container.',
+    dockerError: 'Docker không phản hồi, nên chưa tìm trong container.',
+    dockerSudo: 'Tìm trong container bằng sudo…',
+    dockerDenied:
+      'Tài khoản SSH này không dùng được Docker, nên chưa tìm trong container. Hãy thêm container theo cổng nó publish.',
+    tabs: { models: 'Model', playground: 'Playground' },
+    loading: 'Đang đọc model…',
+    count: (n: number, size: string) => `${n} model · ${size}`,
+    cols: {
+      name: 'Tên',
+      size: 'Dung lượng',
+      params: 'Tham số',
+      quant: 'Lượng tử hoá',
+      modified: 'Sửa đổi',
+      loaded: 'Trong bộ nhớ',
+    },
+    noModels: 'Chưa có model nào.',
+    noModelsHint: 'Tải một model theo tên trên ollama.com/library, ví dụ llama3.2:3b.',
+    pull: 'Tải model…',
+    pullTitle: 'Tải một model',
+    pullName: 'Tên model',
+    pullHint:
+      'Tên như ollama.com/library ghi. Việc tải chạy trên server và vẫn tiếp tục khi bạn đóng cửa sổ này.',
+    pullButton: 'Tải',
+    cancelPull: 'Dừng tải',
+    pullAgain: 'Tải lại',
+    dismiss: 'Ẩn',
+    starting: 'Đang bắt đầu…',
+    pulled: (m: string) => `${m} đã sẵn sàng.`,
+    update: 'Cập nhật',
+    updateTitle: (m: string) => `Cập nhật ${m}?`,
+    updateBody:
+      'Tải bản mới nhất của model này từ ollama.com và thay bản đang cài; sau đó Ollama xoá các file cũ. Request gửi từ server:',
+    delete: 'Xoá',
+    deleteTitle: (m: string) => `Xoá ${m}?`,
+    deleteBody:
+      'Xoá model và các file của nó khỏi Ollama này. Tải lại để có lại. Request gửi từ server:',
+    deleted: (m: string) => `Đã xoá ${m}.`,
+    model: 'Model',
+    newChat: 'Chat mới',
+    send: 'Gửi',
+    stop: 'Dừng',
+    placeholder: 'Tin nhắn… (Enter để gửi, Shift+Enter để xuống dòng)',
+    loadingModel: 'Đang nạp model…',
+    stopped: 'Đã dừng',
+    thinking: 'Suy nghĩ',
+    tokensPerSecond: (n: string) => `${n} token/s`,
+    you: 'Bạn',
+    chatEmpty: 'Hỏi model điều gì đó. Không có gì được lưu; Chat mới bắt đầu lại.',
+    noModelsChat: 'Hãy tải một model trước, trong Model.',
+    helpLink: 'Davish tới Ollama bằng cách nào?',
+    helpBody:
+      'Qua kết nối SSH của bạn: Davish mở một kênh tới cổng của instance như server thấy, giống tunnel, nhưng không mở cổng nào trên máy này. Không cài gì lên server và không có gì lắng nghe ở đây. Tìm chỉ đọc: các tiến trình, unit systemd ollama và docker inspect. Tải và xoá được ghi vào Nhật ký lệnh dưới dạng lệnh curl làm điều tương tự từ server.',
   },
   database: {
     title: 'Database',
@@ -2996,6 +3853,54 @@ const vi = {
     collections: (n: number) => `${n} collection`,
     noDumpsMongo: 'Chưa có bản dump trong ~/db-backups: gõ đường dẫn file .archive.gz.',
     find: 'Dò',
+    layout: {
+      filter: 'Lọc bảng',
+      pick: 'Chọn một database ở bên trái.',
+      more: 'Thao tác khác',
+      missing: 'Chưa cài',
+      root: 'Cần quyền root',
+      failed: 'Không đọc được',
+    },
+    export: {
+      button: 'Xuất…',
+      title: (t: string) => `Xuất ${t}`,
+      format: 'Định dạng',
+      formats: {
+        csv: { label: 'CSV', hint: 'Có dòng tiêu đề, mở bằng Excel, Numbers hay Google Sheets.' },
+        json: { label: 'JSON', hint: 'Một mảng object, mỗi dòng một object.' },
+        xml: { label: 'XML', hint: 'Mỗi dòng một <row>, mỗi giá trị một <column>.' },
+        sql: { label: 'SQL INSERT', hint: 'Các câu lệnh nạp lại các dòng vào cùng loại database.' },
+      },
+      note: 'Davish đọc cả bảng theo thứ tự đang hiện (với SQLite thì theo cả bộ lọc), chỉ đọc, mỗi lần 1.000 dòng, rồi lưu vào máy này. Dừng ở 1.000.000 dòng hoặc 500 MB. Dòng bị sửa trong lúc xuất có thể bị sót hoặc lặp.',
+      noteServer:
+        'Davish đọc cả bảng theo thứ tự đang hiện (với SQLite thì theo cả bộ lọc), chỉ đọc, mỗi lần 1.000 dòng, rồi ghi vào một file mới trên server. Dừng ở 1.000.000 dòng hoặc 500 MB. Dòng bị sửa trong lúc xuất có thể bị sót hoặc lặp.',
+      private: 'File chứa dữ liệu của bảng đúng như trên server, không mã hóa.',
+      save: 'Xuất…',
+      saveTitle: 'Lưu file xuất',
+      running: (n: number) => `Đã ghi ${n.toLocaleString()} dòng…`,
+      stop: 'Dừng',
+      done: (n: number, path: string) => `Đã xuất ${n.toLocaleString()} dòng vào ${path}.`,
+      capped: 'Đã dừng ở giới hạn nên file chỉ có những dòng đầu.',
+      canceled: 'Đã dừng xuất; không có file nào được ghi.',
+      where: 'Lưu vào',
+      here: 'Máy này',
+      server: 'Server',
+      serverPath: 'File trên server',
+      serverPrivate:
+        'File chứa dữ liệu của bảng đúng như trên server, không mã hóa, chỉ user SSH của bạn đọc được. Davish không bao giờ ghi đè file đã có.',
+      savedServer: (n: number, size: string) =>
+        `Đã lưu ${n.toLocaleString()} dòng (${size}) trên server:`,
+      showFiles: 'Hiện trong Files',
+      openEditor: 'Mở trong Editor',
+      saveServer: 'Xuất',
+      finished: 'Đã xuất xong',
+      saved: (n: number, size: string) =>
+        `Đã lưu ${n.toLocaleString()} dòng (${size}) trên máy này:`,
+      view: 'Xem file',
+      close: 'Đóng',
+      back: 'Quay lại',
+      truncated: (size: string) => `Chỉ hiện phần đầu file; cả file nặng ${size}.`,
+    },
     mongo: {
       needsAuth:
         'MongoDB này bật xác thực. Đăng nhập bằng user của MongoDB (không phải tài khoản SSH) để xem database.',
@@ -3044,6 +3949,23 @@ const vi = {
       added: 'Đã thêm',
       noSqlite3: 'Server chưa có sqlite3 nên chưa mở được file SQLite. Cài sqlite3 trước:',
     },
+    plan: {
+      replaced: 'Bị thay (xóa rồi ghi lại từ file dump):',
+      clash:
+        'Đã có trong database: restore sẽ dừng ở bảng đầu tiên trong số này, sau khi đã nạp những gì đứng trước nó trong file dump:',
+      added: 'Thêm mới:',
+      kept: 'Không có trong file dump, giữ nguyên:',
+      none: 'File dump không nhắc tới bảng nào của database này.',
+      unknown: (why: string) =>
+        `Davish không xác định được restore này thay đổi những bảng nào: ${why}`,
+    },
+    tables: {
+      adminNote: (client: string) =>
+        `Davish đọc theo cách nó liệt kê database: bằng quyền của bạn, hoặc qua ${client} khi chỉ cách đó vào được. Không có gì bị thay đổi.`,
+      none: 'Không có bảng nào.',
+      view: 'view',
+      rows: (n: number) => `khoảng ${n.toLocaleString()} dòng`,
+    },
     sqlite: {
       title: 'SQLite',
       add: 'Thêm file…',
@@ -3062,8 +3984,6 @@ const vi = {
       noBackups: 'Chưa có bản backup nào trong ~/db-backups. Bấm Backup trước.',
       toTerminal: 'Gõ vào Terminal',
       remove: 'Bỏ khỏi danh sách',
-      view: 'Xem dữ liệu',
-      back: 'Quay lại',
       prev: '100 dòng trước',
       next: '100 dòng sau',
       range: (a: number, b: number, n: number) =>
@@ -3147,6 +4067,10 @@ const vi = {
     uninstall: 'Gỡ toàn bộ…',
   },
   snippets: {
+    multilineTitle: 'Lệnh này có nhiều hơn một dòng',
+    multilineBody:
+      'Shell không hỗ trợ bracketed paste (sh, dash, bash bản cũ) sẽ chạy từng dòng ngay khi đọc tới dấu xuống dòng, nên các dòng này có thể chạy mà bạn không cần bấm Enter. Đây là nội dung sẽ được gõ vào:',
+    multilineInsert: 'Gõ vào',
     search: 'Tìm lệnh đã lưu',
     add: 'Lệnh mới',
     empty: 'Chưa có lệnh nào',
@@ -3180,8 +4104,11 @@ const vi = {
     pickTitle: 'Chèn lệnh đã lưu',
     keepTitle: 'Lưu thành lệnh hay dùng',
     pickPlaceholder: 'Tìm theo tên, lệnh hoặc nhãn',
+    /** keys is '' when saving a selection has no keys. */
     pickEmpty: (keys: string) =>
-      `Chưa có lệnh nào. Chọn một lệnh trong Terminal rồi bấm ${keys} để lưu.`,
+      keys
+        ? `Chưa có lệnh nào. Chọn một lệnh trong Terminal rồi bấm ${keys} để lưu.`
+        : 'Chưa có lệnh nào. Chọn một lệnh trong Terminal rồi vào Terminal → Lưu lệnh đang chọn.',
     pickHint: (copy: string) =>
       `↑↓ chọn · Enter gõ vào dòng lệnh, chưa chạy · ${copy} sao chép · Esc đóng`,
     fillTitle: (name: string) => `Điền giá trị cho “${name}”`,
@@ -3238,6 +4165,7 @@ const vi = {
       files: 'Files',
       editor: 'Editor',
       shortcut: 'Lối tắt',
+      ollama: 'Ollama',
     } as Record<string, string>,
   },
   cron: {
@@ -3352,13 +4280,20 @@ const vi = {
     offline: 'Server chưa kết nối',
     offlineHint: 'Kết nối server để quản lý nginx.',
     container: {
-      title: (n: number) =>
-        n === 1
-          ? 'Nginx đang chạy trong container Docker'
-          : 'Nginx đang chạy trong các container Docker',
-      body: 'App Nginx quản lý nginx cài trực tiếp trên server, mà server này không có. Cài thêm có thể chạy một nginx thứ hai tranh cổng 80 và 443 với Docker. Hãy quản lý nginx này trong app Docker.',
+      section: (n: number) => (n === 1 ? 'Container' : 'Các container'),
       open: 'Mở trong Docker',
       installAnyway: 'Vẫn cài nginx lên server',
+      onServer: 'Trên server:',
+      showFile: 'Xem file',
+      readOnly: (c: string) => `Chỉ đọc, lấy từ container ${c}.`,
+      notes: {
+        inside:
+          'File này chỉ nằm trong container, nên thay đổi sẽ mất khi container được tạo lại. File được hiển thị chỉ đọc; muốn sửa, hãy mount nó từ server.',
+        fileMount:
+          'File này được mount riêng từ server. Editor lưu nó thành một file mới, và container chỉ thấy file đó sau khi khởi động lại: hãy khởi động lại container trong Docker sau khi lưu.',
+        managed:
+          'nginx-proxy-manager tạo file này từ cài đặt của nó và ghi đè mọi thay đổi. Hãy sửa host trong giao diện web của nó.',
+      },
     },
     noMatch: 'Không có site nào khớp.',
     noSelection: 'Chọn một site để xem chi tiết',
@@ -3426,6 +4361,30 @@ const vi = {
       testFailed: 'nginx -t báo lỗi nên đã trả lại file cũ. nginx nói:',
       done: (n: string) => `Đã sửa ${n} và reload nginx.`,
     },
+    renew: {
+      title: 'Tự gia hạn HTTPS',
+      on: 'Đang bật',
+      off: 'Chưa bật',
+      unknown: 'Không rõ',
+      timer: (unit: string) =>
+        `Chứng chỉ Let’s Encrypt tự gia hạn: timer ${unit} chạy certbot renew hai lần mỗi ngày, certbot gia hạn những chứng chỉ đến hạn.`,
+      next: (when: string) => `Lần chạy kế: ${when}`,
+      cron: (file: string) => `Chứng chỉ Let’s Encrypt tự gia hạn: ${file} chạy certbot renew.`,
+      offBody:
+        'Ở đây không có gì gia hạn chứng chỉ Let’s Encrypt: chúng hết hạn sau 90 ngày nếu certbot renew không chạy.',
+      rootCrontab:
+        'Davish đọc trạng thái này không cần root, nên không thấy được dòng trong crontab riêng của root. Hãy thử gia hạn để chắc chắn.',
+      unknownBody:
+        'Server này không có systemd lẫn /etc/cron.d, nên Davish không biết và không bật được việc gia hạn. Hãy thêm certbot renew vào cron mà server đang dùng.',
+      enableTimer: 'Bật timer mà certbot đã cài, trong Terminal:',
+      enableCron:
+        'Ghi một file cron chạy certbot renew hai lần mỗi ngày, trong Terminal. File đã có sẵn thì không bao giờ bị ghi đè:',
+      dryRunHint:
+        'Thử gia hạn sẽ hỏi server thử nghiệm của Let’s Encrypt, trong Terminal; không chứng chỉ nào thay đổi.',
+      dryRun: 'Thử gia hạn',
+      enable: 'Bật tự gia hạn',
+      close: 'Đóng',
+    },
     ssl: {
       open: 'Bật HTTPS…',
       title: 'Bật HTTPS',
@@ -3454,6 +4413,7 @@ const vi = {
       },
       upstream: 'Chuyển tới',
       upstreamHint: 'host:cổng hoặc URL, ví dụ 127.0.0.1:3000',
+      https: 'Bật HTTPS sau khi tạo site (Let’s Encrypt)',
       websocket: 'Cho qua kết nối WebSocket',
       root: 'Thư mục',
       rootHint: 'Tự tạo nếu chưa có.',
@@ -3558,6 +4518,8 @@ const vi = {
   errors: {
     INTERNAL: 'Đã có lỗi xảy ra.',
     CONN_HOSTKEY_CHANGED: 'Host key của server đã thay đổi. Kết nối bị từ chối để bảo vệ bạn.',
+    CONN_HOSTKEY_OPENSSH:
+      'known_hosts của OpenSSH từ chối khoá của server này: nó giữ một khoá khác cho host, hoặc đánh dấu khoá này @revoked. Log ghi rõ dòng nào. Nếu server đã cài lại, xoá dòng cũ bằng ssh-keygen -R rồi kết nối lại.',
     CONN_AUTH_FAILED: 'Xác thực thất bại. Kiểm tra user, key hoặc mật khẩu.',
     CONN_HOSTKEY_UNKNOWN: 'Server này chưa từng kết nối. Hãy kiểm tra và chấp nhận host key.',
     CONN_UNREACHABLE: 'Không kết nối được tới server. Kiểm tra host, port và mạng.',
@@ -3575,10 +4537,19 @@ const vi = {
       'Không kết nối được tới container. Hãy kiểm tra Docker (hoặc sbx) đã cài và đang chạy, và container đã được khởi động.',
     SFTP_UNAVAILABLE:
       'Server đã kết nối nhưng không mở SFTP, thứ Davish dùng để đọc và ghi file. Hãy bật SFTP trong SSH server (trên NAS QNAP: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
+    SFTP_ONLY: 'Chỉ SFTP: Davish không chạy lệnh trên server này.',
+    SFTP_DIR_NONEMPTY:
+      'Chỉ SFTP: không xóa được thư mục còn nội dung. Hãy xóa những gì bên trong trước.',
+    RDP_UNSUPPORTED: 'Máy này chưa mở được Remote Desktop.',
+    RDP_CLIENT_MISSING: 'Không thấy Remote Desktop Connection (mstsc) hoặc FreeRDP (xfreerdp).',
+    RDP_PASSWORD_NEEDED:
+      'Trên Linux, hãy lưu mật khẩu cho server này. Nếu không, FreeRDP sẽ chờ câu trả lời mà Davish không đưa được.',
     CONN_AGENT_SIGN_TIMEOUT:
       'SSH agent không ký đăng nhập kịp thời. Nếu nó hỏi bạn xác nhận dùng khóa (Bitwarden hiện "Confirm SSH key usage"), hãy tìm cửa sổ của nó, bấm đồng ý rồi kết nối lại.',
     CONN_AGENT_SIGN_FAILED:
       'SSH agent không ký đăng nhập: nó từ chối, hoặc đóng kết nối trong lúc chờ bạn xác nhận khóa. Hãy tìm hộp xác nhận của nó (nếu không hiện gì, có thể agent không nhận ra Davish), xem log của chính agent, rồi kết nối lại.',
+    CONN_LOGIN_CHECK_TIMEOUT:
+      'Server yêu cầu bạn hoàn tất đăng nhập qua một link, nhưng sau 5 phút vẫn chưa xong. Hãy kết nối lại và đăng nhập trên trình duyệt.',
     CONN_PROXY_UNCONFIRMED: 'Lệnh proxy chưa được xác nhận.',
     TERM_CLOSED: 'Phiên terminal đã đóng.',
     FS_PERMISSION_DENIED: 'Không có quyền truy cập.',
@@ -3586,8 +4557,12 @@ const vi = {
     FS_TOO_LARGE: 'File quá lớn để mở trực tiếp. Hãy tải về.',
     FS_STALE: 'File hoặc thư mục đã thay đổi từ lúc bạn xác nhận. Hãy thử lại.',
     FS_CHANGED: 'File đã bị thay đổi trên server từ lúc bạn mở.',
+    FS_REPLACED:
+      'Có người đã thay file trong lúc Davish đang đặt nó vào vị trí, nên file có thể không chứa nội dung bạn đã gửi. Hãy kiểm tra ai khác có thể thay đổi thư mục này.',
     FS_PROTECTED:
       'Davish không làm việc này bằng quyền root: đường dẫn là phần sống còn của hệ thống, hoặc đi qua link hay thư mục mà user khác sở hữu hoặc ghi được, người đó có thể đổi hướng root sang chỗ khác. Nếu chắc chắn, hãy dùng sudoedit hoặc sudo trong Terminal.',
+    FS_SHARED_FOLDER:
+      'Người dùng khác có thể đổi tên các mục trong thư mục này hoặc trên đường dẫn tới nó, nên Davish không tạo thư mục ở đó: họ có thể chuyển nội dung Davish ghi sang chỗ khác. Hãy tải lên hoặc sao chép từng tệp một, hoặc vào thư mục mà chỉ bạn mới thay đổi được.',
     CMD_NEEDS_ROOT: 'Lệnh này cần quyền root.',
     CMD_MISSING: 'Server chưa cài chương trình cần cho thao tác này (ví dụ zip).',
     CMD_TOO_OLD:
@@ -3595,6 +4570,12 @@ const vi = {
     CMD_FAILED: 'Lệnh chạy trên server bị lỗi.',
     CMD_TIMEOUT:
       'Server không trả lời kịp nên Davish ngừng chờ. Thử lại, hoặc mở Terminal xem lệnh có bị treo (ví dụ Docker không phản hồi).',
+    OLLAMA_NO_FORWARDING:
+      'SSH của server này không cho chuyển tiếp cổng (AllowTcpForwarding), thứ app Ollama cần.',
+    OLLAMA_UNREACHABLE:
+      'Không có gì trả lời ở địa chỉ đó trên server. Ollama có đang chạy ở cổng đó không?',
+    OLLAMA_NOT_OLLAMA: 'Có dịch vụ trả lời ở địa chỉ đó, nhưng không phải Ollama.',
+    OLLAMA_FAILED: 'Ollama từ chối.',
     DOCKER_DOWN: 'Docker trên server chưa chạy (dockerd không phản hồi).',
     INVALID_INPUT: 'Thông tin chưa hợp lệ.',
     NOT_FOUND: 'Không tìm thấy.',
@@ -3614,6 +4595,8 @@ const vi = {
     GIT_REMOTE_FAILED: 'Không kết nối được tới remote.',
     UPDATE_UNAVAILABLE: 'Không kiểm tra được bản cập nhật (GitHub không trả lời).',
     UPDATE_UNSIGNED: 'Bản này chưa được ký để tự cập nhật. Hãy tải từ trang phát hành.',
+    UPDATE_VERSION_MISMATCH:
+      'File của bản phát hành này thuộc phiên bản khác nên Davish không cài đặt.',
     UPDATE_BAD_SIGNATURE:
       'File tải về không khớp chữ ký nên không được cài. Hãy tải từ trang phát hành.',
     UPDATE_NO_WRITE:
@@ -3635,6 +4618,17 @@ const vi = {
       'Sau khi đổi, key không đăng nhập được nên Davish đã hoàn tác. Nếu đăng nhập mật khẩu vẫn đang tắt, hãy xóa /etc/ssh/sshd_config.d/00-davish-no-password.conf rồi reload sshd.',
     INVENTORY_YAML_UNSUPPORTED:
       'Inventory này là YAML (hoặc JSON). Hiện Davish chỉ đọc inventory dạng INI.',
+    IMPORT_CONFIG_ENCRYPTED:
+      'Tabby mã hóa config này bằng vault của nó. Hãy tắt mã hóa config trong phần Vault của Tabby rồi nhập lại.',
+    IMPORT_CONFIG_OLD:
+      'Config Tabby này từ phiên bản cũ. Hãy mở nó một lần trong Tabby bản hiện tại, rồi nhập.',
+    IMPORT_FORMAT_UNKNOWN: 'Davish không nhập được file này ở đây.',
+    IMPORT_PASSPHRASE_NEEDED: 'File xuất này được mã hóa: hãy nhập passphrase.',
+    IMPORT_PASSPHRASE_WRONG: 'Sai passphrase, hoặc file bị hỏng.',
+    IMPORT_PASSWORDS_NOT_SAVED:
+      'Đã thêm các server, nhưng không lưu được mật khẩu của chúng vào keychain: Davish sẽ hỏi khi kết nối.',
+    IMPORT_FILE_NEWER: 'File này tạo bởi bản Davish mới hơn. Hãy cập nhật Davish để mở.',
+    EXPORT_PASSPHRASE_WEAK: 'Passphrase phải có ít nhất 8 ký tự.',
     INVENTORY_SCRIPT_UNSUPPORTED:
       'Inventory này là một script. Davish không chạy nó; hãy chọn file inventory dạng INI.',
     UPDATE_DOWNLOAD_FAILED:

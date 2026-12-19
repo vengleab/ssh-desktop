@@ -48,6 +48,13 @@ type Service struct {
 	// logins; "" when it has none.
 	mongo  map[string]string
 	logins Logins
+	// cancelExport stops the export running, if any (one at a time).
+	cancelExport context.CancelFunc
+	// exported holds the files this run's exports wrote; only those can be
+	// shown or revealed afterwards.
+	exported map[string]bool
+	// files saves exports on the server; nil until UseServerFiles.
+	files ServerFiles
 }
 
 // Logins keeps MongoDB connection strings between runs: the OS keychain
@@ -104,27 +111,43 @@ var prefixes = map[string][][]string{
 	Postgres: {{"runuser", "-u", "postgres", "--"}, {"sudo", "-n", "-u", "postgres"}},
 }
 
+// psql's -0 ends each row with a zero byte, the one character a name
+// cannot hold; mysql --batch escapes tabs and newlines in a value.
 var clients = map[string][]string{
 	MySQL:    {"mysql", "--batch", "--skip-column-names"},
-	Postgres: {"psql", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", "postgres"},
+	Postgres: {"psql", "-X", "-q", "-At", "-0", "-v", "ON_ERROR_STOP=1", "-d", "postgres"},
 }
 
+// listSQL gives one database per row. PostgreSQL's row is the size, a
+// unit separator, then the name, whatever it holds, up to the zero byte.
 var listSQL = map[string]string{
 	MySQL: `SELECT s.schema_name, COALESCE(SUM(t.data_length + t.index_length), 0)
 FROM information_schema.schemata s LEFT JOIN information_schema.tables t ON t.table_schema = s.schema_name
 WHERE s.schema_name NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
 GROUP BY s.schema_name;`,
-	Postgres: `SELECT datname || '|' || pg_database_size(datname) FROM pg_database
+	Postgres: `SELECT pg_database_size(datname) || chr(31) || datname FROM pg_database
 WHERE NOT datistemplate AND datname <> 'postgres';`,
 }
 
+var parsers = map[string]func(string) []DB{MySQL: parseList, Postgres: parsePostgres}
+
 func line(prefix []string, kind string) string {
-	args := append(append([]string{}, prefix...), clients[kind]...)
+	return lineWith(prefix, clients[kind])
+}
+
+func lineWith(prefix, client []string) string {
+	args := append(append([]string{}, prefix...), client...)
 	return shellx.Cmd(args[0], args[1:]...).String()
 }
 
 // exec runs sql with kind's client, trying each way in until one gets in.
 func (s *Service) exec(ctx context.Context, serverID, kind, sql string) (audit.Result, error) {
+	return s.execClient(ctx, serverID, kind, clients[kind], sql)
+}
+
+// execClient is exec with the client's command line given: the same ways in,
+// remembered the same way.
+func (s *Service) execClient(ctx context.Context, serverID, kind string, client []string, sql string) (audit.Result, error) {
 	key := serverID + "/" + kind
 	s.mu.Lock()
 	known := s.access[key]
@@ -140,12 +163,12 @@ func (s *Service) exec(ctx context.Context, serverID, kind, sql string) (audit.R
 		var err error
 		if isRoot(p) {
 			// The SQL goes in on stdin after sudo's password line, if any.
-			res, err = s.root.Run(ctx, serverID, app, line(rootPrefixes[kind], kind), []byte(sql))
+			res, err = s.root.Run(ctx, serverID, app, lineWith(rootPrefixes[kind], client), []byte(sql))
 			if codeOf(err) == apperr.CmdNeedsRoot {
 				continue
 			}
 		} else {
-			res, err = s.run.RunInput(ctx, serverID, app, line(p, kind), []byte(sql))
+			res, err = s.run.RunInput(ctx, serverID, app, lineWith(p, client), []byte(sql))
 		}
 		if err != nil {
 			return res, err
@@ -204,7 +227,7 @@ func (s *Service) List(ctx context.Context, serverID string) ([]Engine, error) {
 		switch {
 		case err == nil:
 			e.Installed = true
-			e.DBs = parseList(string(res.Stdout))
+			e.DBs = parsers[kind](string(res.Stdout))
 		case codeOf(err) == apperr.CmdMissing:
 		case codeOf(err) == apperr.CmdNeedsRoot:
 			e.Installed, e.NeedsRoot = true, true
@@ -245,19 +268,33 @@ func rootClient(kind string) string {
 	return "sudo mysql"
 }
 
-// parseList reads "name<TAB or |>size" lines.
+// parseList reads mysql's "name<TAB>size" lines.
 func parseList(out string) []DB {
 	dbs := []DB{}
 	for l := range strings.Lines(out) {
 		l = strings.TrimRight(l, "\r\n")
 		name, size, ok := strings.Cut(l, "\t")
-		if !ok {
-			name, size, ok = strings.Cut(l, "|")
-		}
 		if !ok || name == "" {
 			continue
 		}
 		n, _ := strconv.ParseInt(strings.TrimSpace(size), 10, 64)
+		dbs = append(dbs, DB{Name: name, Size: n})
+	}
+	return sortDBs(dbs)
+}
+
+// parsePostgres reads psql's "size<US>name" rows, each ended by a zero
+// byte. The name is everything after the first separator, so a separator,
+// newline or | in it stays in it; safeName then keeps such a name from
+// Drop and Dump.
+func parsePostgres(out string) []DB {
+	dbs := []DB{}
+	for row := range strings.SplitSeq(out, "\x00") {
+		size, name, ok := strings.Cut(row, "\x1f")
+		n, err := strconv.ParseInt(size, 10, 64)
+		if !ok || err != nil || name == "" {
+			continue
+		}
 		dbs = append(dbs, DB{Name: name, Size: n})
 	}
 	return sortDBs(dbs)
@@ -343,7 +380,11 @@ func (s *Service) Create(ctx context.Context, serverID, kind, db, user string) (
 
 // safeName accepts an existing database's name that can be quoted
 // safely: Davish may not have created it, so it is less strict than ident.
-var safeName = regexp.MustCompile(`^[A-Za-z0-9_$-][A-Za-z0-9_$.-]{0,63}$`)
+//
+// It may not start with a dash: a name goes to mysqldump and pg_dump as an
+// argument, and "-Ar<file>" would be read as options, dumping every database
+// into a file in the user's home.
+var safeName = regexp.MustCompile(`^[A-Za-z0-9_$][A-Za-z0-9_$.-]{0,63}$`)
 
 // systemDatabases are the ones the lists hide: the engine needs them to
 // run, so a drop of one is refused even if a caller asks for it.

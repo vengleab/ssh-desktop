@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
 
   import { apps, availableOn, getApp, isAvailable, loadApp } from '../../apps/registry'
   import type { AppDef } from '../../apps/types'
@@ -18,6 +18,8 @@
   import { toUserError } from '../api/errors'
   import { transferReveal } from '../api/transfer'
   import { t } from '../i18n'
+  import { bindings } from '../keys/bindings.svelte'
+  import { dispatchKey, registerGlobalCommands } from '../keys/handlers.svelte'
   import {
     describeTransfer,
     type Transfer,
@@ -43,21 +45,20 @@
   import HostKeyDialog from './HostKeyDialog.svelte'
   import ProxyConfirmDialog from './ProxyConfirmDialog.svelte'
   import SudoDialog from './SudoDialog.svelte'
-  import HelpDialog from './HelpDialog.svelte'
   import Tour from './Tour.svelte'
   import UpdateDialog from './UpdateDialog.svelte'
   import { updates } from '../stores/updates.svelte'
   import SleepScreen from './SleepScreen.svelte'
   import { fadeOut } from '../motion'
-  import { hasPrimaryModifier, isMac } from './platform'
-  import { buildMenus, openApp } from './menuModel.svelte'
-  import { findShortcut } from './menus.svelte'
+  import { openApp, windowSwitch } from './menuModel.svelte'
+  import { switchWindow } from '../wm/switchWindow'
+  import { takeUnchecked } from './serverChecks'
 
   // The bar's height lives in tokens.css; windows start under it.
   const MENUBAR_H = parseFloat(
     getComputedStyle(document.documentElement).getPropertyValue('--menubar-h'),
   )
-  const DOCK_BOTTOM = 14
+  const DOCK_BOTTOM = 4
 
   let innerWidth = $state(window.innerWidth)
   let innerHeight = $state(window.innerHeight)
@@ -66,6 +67,7 @@
 
   const serverID = $derived(servers.activeId)
   const focused = $derived(wm.focused(serverID))
+  const serverName = $derived(servers.active?.name ?? serverID)
 
   $effect(() => {
     const full = { x: 0, y: MENUBAR_H, w: innerWidth, h: innerHeight - MENUBAR_H }
@@ -81,12 +83,17 @@
     const root = document.documentElement.style
     root.setProperty('--dock-clear-top', `${pos === 'top' ? top : 0}px`)
     root.setProperty('--dock-clear-right', `${pos === 'right' ? side : 0}px`)
+    wm.screen = full
     wm.area = {
       x: pos === 'left' ? side : 0,
       y: full.y + top,
       w: Math.max(320, full.w - (pos === 'left' || pos === 'right' ? side : 0)),
       h: Math.max(200, full.h - (pos === 'bottom' ? side : top)),
     }
+    // Windows opened before this measurement — a cold start measures a moment
+    // after the first window opens — take their saved size back here. untrack:
+    // refit reads and writes window state, and this effect owns only the area.
+    untrack(() => wm.refit())
   })
 
   function launch(app: AppDef): boolean {
@@ -95,8 +102,10 @@
 
   const dockTiles = $derived([
     { id: 'launchpad' as const, label: t.launchpad.label },
-    ...dockItems(availableOn(apps, servers.platformOf(serverID)), dockPins.ids, (id) =>
-      wm.isOpen(id, serverID),
+    ...dockItems(
+      availableOn(apps, servers.platformOf(serverID), servers.protocolOf(serverID)),
+      dockPins.idsOn(serverID),
+      (id) => wm.isOpen(id, serverID),
     ),
   ])
 
@@ -166,6 +175,16 @@
     return transfers.init(notify, notify)
   })
 
+  // Sync starts after the unlock, never at start: an unfinished davish.app
+  // link says so, then the engine runs if this computer can sync. It loads
+  // apart from the first bundle.
+  let linkChecked = false
+  $effect(() => {
+    if (linkChecked || isDemo || appLock.state.locked) return
+    linkChecked = true
+    setTimeout(() => void import('./linkResume').then((m) => m.startSync()), 2000)
+  })
+
   $effect(() => audit.init())
   $effect(() => updates.init())
 
@@ -189,21 +208,21 @@
 
   // TLS certificates nearing expiry notify once a server connects; checked
   // once per server for the app's lifetime (Go keeps what it notified).
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
+  // While the app is locked Go refuses the checks; the unlock reruns this.
   const certsChecked = new Set<string>()
   $effect(() => {
     if (!hasRuntime) return
-    for (const s of servers.list) {
-      if (s.state !== 'connected' || certsChecked.has(s.id)) continue
-      certsChecked.add(s.id)
-      void nginxCheckCerts(s.id).catch(() => {})
-      void packagesCheckSecurity(s.id).catch(() => {})
+    for (const id of takeUnchecked(servers.list, certsChecked, appLock.state.locked)) {
+      void nginxCheckCerts(id).catch(() => {})
+      void packagesCheckSecurity(id).catch(() => {})
     }
   })
 
   // Each server reopens the windows it had (.claude/docs/ARCHITECTURE.md §5.1).
   wm.keepInLayout((appId) => getApp(appId)?.layout !== false)
-  wm.allowApp((appId, id) => isAvailable(getApp(appId), servers.platformOf(id)))
+  wm.allowApp((appId, id) =>
+    isAvailable(getApp(appId), servers.platformOf(id), servers.protocolOf(id)),
+  )
   function openOptions(appId: string) {
     const app = getApp(appId)
     return app && { title: app.label, size: app.size }
@@ -215,13 +234,22 @@
    * preview, Files, like the mockup).
    */
   function showWorkspace(id: string) {
+    // Remote Desktop is the system client, not a Davish workspace.
+    if (servers.rdp(id)) return
+    const allowed = (appId: string) =>
+      isAvailable(getApp(appId), servers.platformOf(id), servers.protocolOf(id))
     if (wm.hasLayout(id)) {
-      wm.restoreLayout(id, (appId) =>
-        isAvailable(getApp(appId), servers.platformOf(id)) ? openOptions(appId) : undefined,
-      )
+      wm.restoreLayout(id, (appId) => (allowed(appId) ? openOptions(appId) : undefined))
+      // A layout of only shell apps leaves an SFTP-only server with nothing
+      // open. Files is where that server starts.
+      if (servers.sftpOnly(id) && wm.visible(id).length === 0) openFiles(id)
       return
     }
     if (wm.visible(id).length > 0) return
+    if (servers.sftpOnly(id)) {
+      openFiles(id)
+      return
+    }
     const start = hasRuntime
       ? ([['terminal', { x: 120, y: 120 }]] as const)
       : ([
@@ -232,6 +260,11 @@
       const app = getApp(appId)
       if (app) wm.open(app.id, id, { title: app.label, size: app.size, at })
     }
+  }
+
+  function openFiles(id: string) {
+    const app = getApp('files')
+    if (app) wm.open(app.id, id, { title: app.label, size: app.size, at: { x: 120, y: 120 } })
   }
 
   // Once servers are known, and on every switch (including to a server just
@@ -277,27 +310,35 @@
     if (b && label && !b.textContent?.trim()) b.setAttribute('title', label)
   }
 
-  function onKeyDown(e: KeyboardEvent) {
-    if (!hasPrimaryModifier(e) || e.altKey) return
-    // Off macOS the modifier is Ctrl, which the terminal needs (Ctrl+W,
-    // Ctrl+K, Ctrl+1…): there Spotlight opens from outside the terminal.
-    if (!isMac && e.target instanceof Element && e.target.closest('.xterm')) return
-    if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
-      servers.selectIndex(Number(e.key) - 1)
-    } else {
-      // Every other shortcut is a menu item's (menuModel.svelte.ts).
-      const item = findShortcut(buildMenus(), e)
-      if (!item) return
-      item.run()
-    }
-    e.preventDefault()
-  }
+  // Help loads the first time it opens, then stays: Dialog closes its native
+  // dialog itself, which hands the focus back to where it was.
+  let helpLoaded = $state(false)
+  $effect(() => {
+    if (ui.help) helpLoaded = true
+  })
+
+  // Every shortcut runs a command (lib/keys): the focused app's, a menu
+  // item's, or one of these. keybindings.json is read again each time Davish
+  // comes back to the front, so a hand edit applies on return.
+  void bindings.load()
+  windowSwitch.step = switchWindow
+  onDestroy(
+    registerGlobalCommands(
+      Object.fromEntries(
+        Array.from({ length: 9 }, (_, i) => [
+          `servers.select${i + 1}`,
+          () => servers.selectIndex(i),
+        ]),
+      ),
+    ),
+  )
 </script>
 
 <svelte:window
   bind:innerWidth
   bind:innerHeight
-  onkeydown={onKeyDown}
+  onkeydown={dispatchKey}
+  onfocus={() => void bindings.load()}
   onkeydowncapture={markActive}
   onpointerdowncapture={markActive}
   onpointermove={markActive}
@@ -317,7 +358,10 @@
   <Spotlight open={ui.spotlight} onclose={() => (ui.spotlight = false)} />
   <Launchpad
     open={ui.launchpad}
+    {serverID}
+    {serverName}
     platform={servers.platformOf(serverID)}
+    protocol={servers.protocolOf(serverID)}
     onclose={() => (ui.launchpad = false)}
     onlaunch={launch}
   />
@@ -374,6 +418,8 @@
   {:else}
     <Dock
       apps={dockTiles}
+      {serverID}
+      {serverName}
       isOpen={(id) => wm.isOpen(id, serverID)}
       onlaunch={launchTile}
       onclose={(id) =>
@@ -397,7 +443,13 @@
     <!-- Loaded on first use; it is not needed to start. -->
     {#await import('./ImportDialog.svelte') then m}<m.default />{/await}
   {/if}
-  <HelpDialog />
+  {#if ui.portableDialog}
+    <!-- Loaded on first use; it is not needed to start. -->
+    {#await import('./PortableDialog.svelte') then m}<m.default />{/await}
+  {/if}
+  {#if ui.help || helpLoaded}
+    {#await import('./HelpDialog.svelte') then m}<m.default />{/await}
+  {/if}
   <Tour />
   <UpdateDialog />
   {#if isDemo}
@@ -407,6 +459,9 @@
     </div>
   {/if}
   <HostKeyDialog />
+  {#if servers.loginCheck}
+    {#await import('./LoginCheckDialog.svelte') then m}<m.default />{/await}
+  {/if}
   <ProxyConfirmDialog />
   <ConnErrorDialog />
   <SudoDialog />

@@ -1,3 +1,5 @@
+import { allMascots } from '../mascot/mood'
+import { STAT_IDS } from '../shell/statIds'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -21,6 +23,7 @@ import {
   TERMINAL_FONT,
   TERMINAL_SCHEMES,
   TERMINAL_SCROLLBACK,
+  MONO_FAMILIES,
   WALLPAPER_ACCENTS,
 } from './settings.svelte'
 
@@ -157,13 +160,27 @@ describe('cleanFontName', () => {
   })
 })
 
-describe('terminalFontFamily', () => {
-  it('is the app monospace font until a name is set, then the name first', () => {
+describe('monospace font families', () => {
+  it('keeps the Terminal font as a Terminal-only override', () => {
     settings.set('terminalFont', '')
-    expect(settings.terminalFontFamily).toBe(settings.monoFamily)
+    settings.set('systemMonoFont', '')
+    const fallback = settings.monoFamily
+    expect(settings.terminalFontFamily).toBe(fallback)
     settings.set('terminalFont', 'Fira Code')
-    expect(settings.terminalFontFamily).toBe(`'Fira Code', ${settings.monoFamily}`)
+    expect(settings.monoFamily).toBe(fallback)
+    expect(settings.terminalFontFamily).toBe(`'Fira Code', ${fallback}`)
     settings.set('terminalFont', '')
+  })
+
+  it('uses the selected system font globally only with the System choice', () => {
+    settings.set('systemMonoFont', 'Hack Nerd Font Mono')
+    settings.set('monoFont', 'jetbrains')
+    const bundled = settings.monoFamily
+    expect(settings.monoFamily).toBe(bundled)
+    settings.set('monoFont', 'system')
+    expect(settings.monoFamily).toBe(`'Hack Nerd Font Mono', ${MONO_FAMILIES.system}`)
+    settings.set('monoFont', 'jetbrains')
+    settings.set('systemMonoFont', '')
   })
 })
 
@@ -286,5 +303,76 @@ describe('sudoPrompt', () => {
     expect(settings.sudoPrompt).toBe(false)
     settings.set('sudoPrompt', true)
     expect(settings.sudoPrompt).toBe(true)
+  })
+})
+
+describe('menubarMascots', () => {
+  const reset = () => settings.setAllMascots('cat')
+
+  it('is the cat for every reading until another is chosen', () => {
+    try {
+      expect(settings.menubarMascots).toEqual(allMascots('cat'))
+    } finally {
+      reset()
+    }
+  })
+
+  it('sets one reading without touching the others, and off keeps its ring', () => {
+    try {
+      settings.setMascot('mem', 'owl')
+      settings.setMascot('gpu', 'off')
+      expect(settings.menubarMascots).toEqual({ ...allMascots('cat'), mem: 'owl', gpu: 'off' })
+    } finally {
+      reset()
+    }
+  })
+
+  it('sets them all at once', () => {
+    try {
+      settings.setAllMascots('frog')
+      expect(settings.menubarMascots).toEqual(allMascots('frog'))
+    } finally {
+      reset()
+    }
+  })
+
+  it('falls back to the cat for a name from another version or a missing reading', () => {
+    try {
+      settings.set('menubarMascots', { cpu: 'dragon', mem: 'owl' } as never)
+      expect(settings.menubarMascots).toEqual({ ...allMascots('cat'), mem: 'owl' })
+    } finally {
+      reset()
+    }
+  })
+})
+
+describe('menubarOrder', () => {
+  const reset = () => settings.set('menubarOrder', [...STAT_IDS])
+
+  it('is the bar order until the user moves a reading', () => {
+    expect(settings.menubarOrder).toEqual([...STAT_IDS])
+  })
+
+  it('keeps a saved order and puts readings it lacks at the end', () => {
+    try {
+      settings.set('menubarOrder', ['net', 'cpu'] as never)
+      expect(settings.menubarOrder).toEqual([
+        'net',
+        'cpu',
+        ...STAT_IDS.filter((id) => id !== 'net' && id !== 'cpu'),
+      ])
+    } finally {
+      reset()
+    }
+  })
+
+  it('drops ids from other versions and repeats', () => {
+    try {
+      settings.set('menubarOrder', ['mem', 'dragon', 'mem', 'cpu'] as never)
+      expect(settings.menubarOrder.slice(0, 2)).toEqual(['mem', 'cpu'])
+      expect(settings.menubarOrder).toHaveLength(STAT_IDS.length)
+    } finally {
+      reset()
+    }
   })
 })

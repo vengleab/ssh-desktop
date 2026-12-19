@@ -33,13 +33,26 @@ export function petalsFor(e: Pick<Entry, 'dir'>): ActionId[] {
 
 /** What the right-click menu offers; null is a divider. */
 export type MenuId =
-  ActionId | 'open' | 'sudoOpen' | 'database' | 'download' | 'newFile' | 'newFolder' | 'refresh'
+  | ActionId
+  | 'open'
+  | 'openTab'
+  | 'sudoOpen'
+  | 'database'
+  | 'download'
+  | 'permissions'
+  | 'move'
+  | 'newFile'
+  | 'newFolder'
+  | 'refresh'
 
 /** A file named like a SQLite database also opens in Database. */
-export function menuFor(e?: Pick<Entry, 'dir' | 'name'>): (MenuId | null)[] {
+export function menuFor(
+  e?: Pick<Entry, 'dir' | 'name'> & Partial<Pick<Entry, 'kind'>>,
+): (MenuId | null)[] {
   return [
     'open',
     'sudoOpen',
+    ...(e?.dir ? (['openTab'] as const) : []),
     ...(e && !e.dir && looksLikeSQLite(e.name) ? (['database'] as const) : []),
     'terminal',
     null,
@@ -48,7 +61,10 @@ export function menuFor(e?: Pick<Entry, 'dir' | 'name'>): (MenuId | null)[] {
     'copyPath',
     null,
     'rename',
+    'move',
     'compress',
+    // A link's mode is that of what it points to; it is changed there.
+    ...(e?.kind === 'link' ? [] : (['permissions'] as const)),
     null,
     'delete',
   ]
@@ -59,7 +75,14 @@ export function menuFor(e?: Pick<Entry, 'dir' | 'name'>): (MenuId | null)[] {
  * another server is not pinned: the desktop belongs to the server in use.
  */
 export function folderMenu(sameServer: boolean): (MenuId | null)[] {
-  return ['open', 'terminal', null, ...(sameServer ? (['desktop'] as const) : []), 'copyPath']
+  return [
+    'open',
+    ...(sameServer ? (['openTab'] as const) : []),
+    'terminal',
+    null,
+    ...(sameServer ? (['desktop'] as const) : []),
+    'copyPath',
+  ]
 }
 
 /** The menu of empty space, which acts on the folder on screen. */
@@ -67,39 +90,19 @@ export function blankMenu(): (MenuId | null)[] {
   return ['newFile', 'newFolder', null, 'terminal', 'desktop', 'copyPath', null, 'refresh']
 }
 
+/** Actions that run a command. An SFTP-only server shows them disabled. */
+const NEEDS_SHELL = new Set<MenuId>(['terminal', 'compress', 'sudoOpen', 'database', 'permissions'])
+
+/** Whether this menu entry needs a shell, so an SFTP-only server cannot run it. */
+export function needsShell(id: MenuId): boolean {
+  return NEEDS_SHELL.has(id)
+}
+
 export const FORMATS: { id: ArchiveFormat; label: string }[] = [
   { id: 'zip', label: 'ZIP' },
   { id: 'tar.gz', label: 'GZ' },
   { id: 'tar', label: 'TAR' },
 ]
-
-/** Keys that need no modifier, so they work on any keyboard layout. */
-interface KeyInfo {
-  key: string
-  code: string
-  primary: boolean
-  shift: boolean
-  alt: boolean
-}
-
-/**
- * The action a key press asks for. Option changes e.key on macOS, so
- * Option shortcuts match the physical key.
- */
-export function actionForKey(k: KeyInfo): ActionId | null {
-  if (!k.primary && !k.alt && !k.shift && k.key === 'F2') return 'rename'
-  if (!k.primary && !k.alt && !k.shift && k.key === 'Delete') return 'delete'
-  if (!k.primary || k.shift) return null
-  if (k.alt) {
-    if (k.code === 'KeyC') return 'copyPath'
-    if (k.code === 'KeyZ') return 'compress'
-    if (k.code === 'KeyP') return 'desktop'
-    return null
-  }
-  if (k.key === 'Backspace') return 'delete'
-  if (k.key.toLowerCase() === 't') return 'terminal'
-  return null
-}
 
 /** Why newName cannot be used, or null when it can. */
 export function renameProblem(oldName: string, newName: string): 'empty' | 'slash' | 'same' | null {

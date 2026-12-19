@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+
+	"davish/internal/profile"
 )
 
 const (
@@ -30,13 +32,14 @@ type Writer struct {
 	size int64
 }
 
-// DefaultDir is os.UserCacheDir()/davish/logs.
+// DefaultDir is os.UserCacheDir()/davish/logs, or davish-<profile>/logs
+// under DAVISH_PROFILE.
 func DefaultDir() (string, error) {
 	base, err := os.UserCacheDir()
 	if err != nil {
 		return "", fmt.Errorf("locate cache dir: %w", err)
 	}
-	return filepath.Join(base, "davish", "logs"), nil
+	return filepath.Join(base, profile.Suffix("davish"), "logs"), nil
 }
 
 // Open starts writing to dir.
@@ -76,6 +79,9 @@ func (w *Writer) open() error {
 func (w *Writer) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.f == nil {
+		return len(p), nil
+	}
 	if w.size+int64(len(p)) > maxSize {
 		w.rotate()
 	}
@@ -93,6 +99,18 @@ func (w *Writer) rotate() {
 		// Keep logging somewhere rather than nowhere.
 		w.f, w.size = os.Stderr, 0
 	}
+}
+
+// Close closes the log file. Writing after it goes nowhere.
+func (w *Writer) Close() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.f == nil || w.f == os.Stderr {
+		return nil
+	}
+	err := w.f.Close()
+	w.f = nil
+	return err
 }
 
 // Path is the current log file.

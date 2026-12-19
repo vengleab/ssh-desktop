@@ -8,6 +8,8 @@
     type ContainerStats,
     type Image,
     imageRef,
+    type Runtime,
+    type Runtimes,
     type Volume,
   } from '../../lib/api/docker'
   import { toUserError } from '../../lib/api/errors'
@@ -71,6 +73,11 @@
   let volumes = $state.raw<Volume[] | null>(null)
   let stats = $state.raw<Record<string, ContainerStats>>({})
   let runMode = $state<'pull' | 'run' | null>(null)
+  // docker, podman or both on this server, and the one in use (ADR 0039).
+  let runtimes = $state.raw<Runtimes | null>(null)
+  const podman = $derived(runtimes?.current.podman ?? false)
+  // The runtime picked per server when it has both, kept across launches.
+  const pickedRuntime = load<Record<string, Runtime['bin']>>('dockerRuntime', {})
   let newStack = $state(false)
   let creating = $state<'network' | 'volume' | null>(null)
   let error = $state('')
@@ -174,11 +181,42 @@
 
   const attempt = supersedes()
 
+  // Asks which runtimes the server has, once, and uses the one picked
+  // before when it still has it.
+  async function loadRuntimes() {
+    if (runtimes) return
+    let rts = await backend.runtimes(win.serverID)
+    const want = pickedRuntime[win.serverID]
+    const has = rts.available.find((r) => r.bin === want)
+    if (want && has && rts.current.bin !== want) {
+      await backend.useRuntime(win.serverID, want)
+      rts = { ...rts, current: has }
+    }
+    runtimes = rts
+  }
+
+  async function useRuntime(bin: Runtime['bin']) {
+    if (runtimes?.current.bin === bin) return
+    await backend.useRuntime(win.serverID, bin)
+    pickedRuntime[win.serverID] = bin
+    save('dockerRuntime', pickedRuntime)
+    const next = runtimes?.available.find((r) => r.bin === bin)
+    if (runtimes && next) runtimes = { ...runtimes, current: next }
+    // Another runtime has other containers, images and volumes.
+    containers = null
+    images = null
+    volumes = null
+    stats = {}
+    page = null
+    await refresh()
+  }
+
   async function refresh() {
     // A retry replaces a load still waiting on the server.
     const current = attempt()
     loading = true
     try {
+      await loadRuntimes().catch(() => {})
       containers = await backend.list(win.serverID)
       // Images are cheap to read; volumes need sizes (docker system df -v),
       // so they are read once their tab is open.
@@ -200,15 +238,43 @@
       if (current()) loading = false
     }
     // Sampling takes about two seconds, so the table shows first.
-    if (containers?.some((c) => c.state === 'running')) {
-      try {
-        const all = await backend.stats(win.serverID)
-        stats = Object.fromEntries(all.map((s) => [s.id, s]))
-      } catch {
-        // CPU and memory are extras; the table stands without them.
-      }
-    } else stats = {}
+    await readStats()
   }
+
+  let sampling = false
+  async function readStats() {
+    if (!containers?.some((c) => c.state === 'running')) return void (stats = {})
+    // One sample at a time: a refresh during a poll does not start a second.
+    if (sampling) return
+    sampling = true
+    try {
+      const all = await backend.stats(win.serverID)
+      stats = Object.fromEntries(all.map((s) => [s.id, s]))
+    } catch {
+      // CPU and memory are extras; the table stands without them.
+    }
+    sampling = false
+  }
+
+  // CPU and memory follow the server while the window is on screen, every
+  // 5 s after the last sample answered (each takes about 2 s); every sixth
+  // round reads the list (state, health) too. A hidden window reads nothing.
+  $effect(() => {
+    if (!connected || !ctx.showing) return
+    let timer = 0
+    let round = 0
+    const poll = async () => {
+      if (++round % 6 === 0 && !loading)
+        containers = await backend.list(win.serverID).catch(() => containers)
+      await readStats()
+      if (timer) timer = window.setTimeout(poll, 5000)
+    }
+    timer = window.setTimeout(poll, 5000)
+    return () => {
+      clearTimeout(timer)
+      timer = 0
+    }
+  })
 
   // The volumes tab reads its list the first time it opens.
   $effect(() => {
@@ -251,7 +317,7 @@
   }
 
   useAppMenu(
-    () => (page ? [{ label: d.table.back, run: () => (page = null) }] : []),
+    () => (page ? [{ label: d.table.back, command: 'docker.back', run: () => (page = null) }] : []),
     () => void refresh(),
   )
 </script>
@@ -285,6 +351,21 @@
         {/each}
       </div>
     {/if}
+    {#if runtimes && runtimes.available.length > 1}
+      <div class="segmented" role="radiogroup" aria-label={d.runtime.label}>
+        {#each runtimes.available as r (r.bin)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={runtimes.current.bin === r.bin}
+            onclick={() => void useRuntime(r.bin)}
+            >{r.bin === 'podman' ? 'Podman' : 'Docker'}</button
+          >
+        {/each}
+      </div>
+    {:else if podman}
+      <span class="engine" title={d.runtime.label}>Podman</span>
+    {/if}
     <button
       class="tool"
       aria-label={d.run.pullTitle}
@@ -316,7 +397,11 @@
       tool
       label={d.create.more}
       actions={[
-        { label: d.create.title.network, disabled: !connected, run: () => (creating = 'network') },
+        {
+          label: d.create.title.network,
+          disabled: !connected,
+          run: () => (creating = 'network'),
+        },
         { label: d.create.title.volume, disabled: !connected, run: () => (creating = 'volume') },
       ]}
     />
@@ -500,5 +585,15 @@
     font-size: var(--text-sm);
     font-weight: 400;
     color: var(--fg-muted);
+  }
+
+  /* Podman in use, without a choice: said once, beside the tools. */
+  .engine {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--fill-soft);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
 </style>

@@ -39,8 +39,11 @@ const es = {
     ],
     add: 'Añadir un servidor por SSH…',
     import: 'o importar desde ~/.ssh/config o Ansible',
-    foot: (mod: string) =>
-      `Añade tantos servidores como quieras; cada uno es un espacio de trabajo (${mod}1…${mod}9). ${mod}K abre Spotlight para buscar apps, servicios, contenedores y carpetas.`,
+    foot: (servers: string, spotlight: string) =>
+      `Añade tantos servidores como quieras; cada uno es un espacio de trabajo${servers && ` (${servers})`}. ` +
+      (spotlight
+        ? `${spotlight} abre Spotlight para buscar apps, servicios, contenedores y carpetas.`
+        : 'Spotlight busca apps, servicios, contenedores y carpetas.'),
   },
   widgets: {
     disk: {
@@ -136,6 +139,8 @@ const es = {
   },
   common: {
     resizeSplit: 'Arrastra para cambiar el ancho de la lista',
+    resizeSidebar: 'Arrastra para cambiar el ancho de la barra lateral',
+    resizeColumn: (c: string) => `Arrastra para cambiar el ancho de ${c}`,
     cancel: 'Cancelar',
     refresh: 'Actualizar',
     needsRoot: 'Esta acción necesita root en el servidor.',
@@ -159,6 +164,7 @@ const es = {
     check: 'Comprobar de nuevo',
   },
   apps: {
+    ollama: 'Ollama',
     database: 'Bases de datos',
     deploy: 'Desplegar una app',
     terminal: 'Terminal',
@@ -168,6 +174,7 @@ const es = {
     docker: 'Docker',
     logs: 'Registros',
     editor: 'Editor',
+    viewer: 'Visor',
     settings: 'Ajustes',
     transfers: 'Transferencias',
     audit: 'Registro de comandos',
@@ -195,6 +202,10 @@ const es = {
     badAddress: 'Solo se puede abrir localhost:<puerto> del servidor, por http.',
     offline: 'Servidor no conectado',
     offlineHint: 'El navegador usa la conexión SSH del servidor.',
+    outside: 'Abierto en tu navegador',
+    outsideHint:
+      'En Linux, las páginas se abren en tu navegador predeterminado, a través del mismo proxy de este equipo.',
+    openAgain: 'Abrir de nuevo',
   },
   security: {
     offline: 'Servidor no conectado',
@@ -285,6 +296,7 @@ const es = {
     needsRoot: 'Necesita root para mostrar el estado.',
     active: 'Activado',
     inactive: 'Desactivado',
+    jailBanned: (n: number) => `${n} baneadas`,
     jailActive: (n: number) =>
       `jaula sshd en marcha, ${n} ${n === 1 ? 'IP bloqueada' : 'IP bloqueadas'}`,
     firewallHint:
@@ -340,6 +352,8 @@ const es = {
         ban: (ip: string) => `¿Vetar ${ip}?`,
         unban: (ip: string) => `¿Levantar el veto a ${ip}?`,
       },
+      unbanJail: (jail: string) =>
+        `fail2ban quitará el baneo de esta dirección en el jail ${jail}. Davish ejecutará:`,
       body: {
         block:
           'ufw rechazará cualquier conexión desde esta dirección, con la regla en primer lugar. Davish ejecutará:',
@@ -598,6 +612,7 @@ const es = {
       `El puerto ${port} de este ordenador está ocupado, así que se usa otro.`,
     conns: (n: number) => (n === 1 ? '1 conexión' : `${n} conexiones`),
     openBrowser: 'Abrir en el navegador',
+    publish: 'Publicar en un dominio con HTTPS…',
     openInDavish: 'Abrir en Davish',
     copy: 'Copiar dirección',
     copied: 'Copiado',
@@ -763,8 +778,41 @@ const es = {
     branchCurrent: 'actual',
     branchRemote: 'en el remoto',
     install: (cmd: string) => `Instalar dependencias (${cmd})`,
-    installHint:
-      'Abre Terminal en el repositorio con el comando escrito; pulsa Intro tú mismo para ejecutarlo y ver la salida.',
+    actions: {
+      open: 'Al hacer push…',
+      openHint: 'Ejecutar estos pasos desde GitHub Actions en cada push',
+      title: 'Desplegar al hacer push',
+      lead: 'GitHub Actions ejecuta los mismos pasos en este servidor en cada push a la rama, por ssh con una clave que solo tiene él. Davish no guarda ningún secreto.',
+      branch: 'Rama',
+      prepare: 'Preparar',
+      again: 'Crear una clave nueva',
+      sudo: 'Un paso ejecuta sudo: en Actions nadie puede escribir su contraseña. Da al usuario de despliegue sudo sin contraseña para ese comando, o el despliegue se detendrá ahí. Davish no cambia sudoers.',
+      keyTitle: 'Añadir la clave al servidor',
+      keyBody:
+        'Este comando añade una línea de clave limitada con restrict, marcada con el nombre del repositorio, al authorized_keys del usuario de despliegue:',
+      addKey: 'Añadir clave',
+      keyAdded: 'Clave añadida',
+      secretsTitle: (repo: string) => `Pega estos secretos en ${repo}`,
+      secretsOnce:
+        'Se muestran una vez: la clave privada solo existe aquí y en GitHub cuando la pegues. Al cerrar esta ventana se olvida.',
+      hidden: '(clave privada, cópiala)',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      openSecrets: 'Abrir los secretos del repositorio',
+      workflowTitle: 'Escribir el workflow en el repositorio',
+      replace: 'Reemplazar el archivo que hay',
+      write: 'Escribir archivo',
+      written: 'Escrito',
+      commitHint: 'Haz commit y push desde la app Git; el próximo push despliega.',
+      removeTitle: 'Dejar de desplegar desde Actions',
+      listKeys: 'Listar las claves que añadió Davish',
+      noKeys: 'No hay claves que Davish añadiera para este repositorio.',
+      removed: 'Quitada. GitHub Actions ya no puede entrar con esa clave.',
+      removeBody: (n: number) =>
+        `Se quitarán ${n} ${n === 1 ? 'línea' : 'líneas'} de authorized_keys, exactamente estas; el resto se queda. GitHub Actions ya no podrá desplegar con ellas.`,
+      remove: (_n: number) => `Quitar`,
+      close: 'Cerrar',
+    },
     deploy: {
       open: 'Desplegar…',
       title: (repo: string) => `Desplegar ${repo}`,
@@ -807,6 +855,7 @@ const es = {
     },
     clone: {
       more: 'Más',
+      button: 'Clonar',
       title: {
         clone: 'Clonar un repositorio…',
         init: 'Nuevo repositorio (git init)…',
@@ -963,6 +1012,15 @@ const es = {
     done: 'Hecho.',
   },
   menubar: {
+    sync: {
+      failing: 'La sincronización sigue fallando. Abre Ajustes → Cuenta.',
+      locked: 'La sincronización necesita desbloquearse de nuevo. Abre Ajustes → Cuenta.',
+      'signed-out': 'Se cerró la sesión de davish.app. Abre Ajustes → Cuenta.',
+      offline:
+        'Hace un rato que no se puede llegar a davish.app; la sincronización lo reintentará sola.',
+      'needs-decision':
+        'La sincronización espera tu decisión sobre unos borrados. Abre Ajustes → Cuenta.',
+    },
     label: 'Menú principal',
     local: 'Este equipo',
     localTitle: 'Estos datos son de este equipo. Conecta un servidor para ver los suyos.',
@@ -972,7 +1030,7 @@ const es = {
     ram: 'RAM',
     disk: 'Disco',
     network: 'Red',
-    search: (key: string) => `Buscar (${key})`,
+    search: (key: string) => (key ? `Buscar (${key})` : 'Buscar'),
     notifications: (n: number) =>
       n > 0 ? `Notificaciones: ${n} ${n === 1 ? 'alerta' : 'alertas'}` : 'Notificaciones',
     windowControls: 'Ventana',
@@ -980,6 +1038,15 @@ const es = {
     maximize: 'Maximizar',
     restore: 'Restaurar',
     close: 'Cerrar Davish',
+    mascot: {
+      states: {
+        idle: 'en reposo',
+        normal: 'normal',
+        high: 'alta',
+        overload: 'sobrecargado',
+      },
+      aria: (label: string, state: string, value: string) => `${label}: ${state}, ${value}`,
+    },
     stats: {
       names: {
         cpu: 'CPU',
@@ -1020,6 +1087,8 @@ const es = {
   menu: {
     addServer: 'Añadir servidor…',
     importServers: 'Importar desde ~/.ssh/config o Ansible…',
+    exportSetup: 'Exportar configuración a un archivo cifrado…',
+    importSetup: 'Importar configuración desde un archivo cifrado…',
     connect: (name: string) => `Conectar ${name}`,
     disconnect: (name: string) => `Desconectar ${name}`,
     newTerminal: 'Nuevo Terminal',
@@ -1036,6 +1105,9 @@ const es = {
     snapLeft: 'Ajustar a la izquierda',
     snapRight: 'Ajustar a la derecha',
     bringAll: 'Traer todo al frente',
+    nextWindow: 'Ventana siguiente',
+    previousWindow: 'Ventana anterior',
+    openWindows: 'Ventanas abiertas',
     closeAll: 'Cerrar todas las ventanas de este servidor',
     noWindows: 'No hay ventanas abiertas',
     tour: 'Recorrido rápido',
@@ -1043,6 +1115,64 @@ const es = {
     appHelp: (app: string) => `Ayuda de ${app}`,
     about: 'Acerca de Davish',
     changelog: 'Versión y novedades',
+  },
+  keyboard: {
+    labels: {
+      toggleConnection: 'Conectar o desconectar el servidor',
+      go: (app: string) => `Abrir ${app}`,
+      selectServer: (n: number) => `Cambiar al servidor ${n}`,
+      newServerTab: 'Nueva pestaña en el servidor',
+      copyToServer: 'Copiar a otro servidor',
+    },
+    search: 'Buscar comandos',
+    byKeys: 'Buscar pulsando teclas',
+    pressKeys: 'Pulsa unas teclas…',
+    noMatch: 'No se encontraron comandos',
+    global: 'Global',
+    terminalNote:
+      'Mientras escribes en el terminal, solo funcionan los atajos de Terminal; las demás teclas van al shell.',
+    editorNote: 'En Editor, el editor puede usar estas teclas por sí mismo.',
+    change: (command: string) => `Cambiar las teclas de ${command}`,
+    unbound: 'Sin teclas',
+    record: 'Pulsa las nuevas teclas…',
+    cancel: 'Cancelar',
+    remove: 'Quitar',
+    alsoUsedBy: (command: string) =>
+      `También las usa ${command}, que las pierde si las conservas aquí.`,
+    takesPlaceOf: (command: string, app: string) => `Sustituye a ${command} en ${app}`,
+    givesWay: (command: string, app: string) =>
+      `En ${app}, estas teclas ejecutan ${command} en su lugar`,
+    changed: 'Cambiado',
+    reset: 'Restablecer el valor predeterminado',
+    resetAll: 'Restablecer todo',
+    resetAllTitle: '¿Restablecer todos los atajos?',
+    resetAllBody:
+      'Cada comando vuelve a sus teclas predeterminadas y keybindings.json se vacía, incluidas las entradas escritas a mano.',
+    show: 'Mostrar keybindings.json',
+    appOnly: 'Solo en la app de Davish',
+    syntax: (line: number, column: number) =>
+      `keybindings.json tiene un error en la línea ${line}, columna ${column}`,
+    syntaxHint:
+      'Hasta que se corrija, siguen los atajos que funcionaron por última vez y no se pueden cambiar aquí. «Restablecer todo» vacía el archivo.',
+    skipped: 'Entradas omitidas en keybindings.json',
+    entry: (n: number) => `Entrada ${n}`,
+    reasons: {
+      unknownCommand: 'Davish no tiene este comando en este equipo',
+      badKey: 'No es una tecla que Davish sepa leer',
+      platform: 'Los atajos no pueden usar la tecla Windows ni Super',
+      typing: isMac
+        ? 'Esta tecla escribe texto: añade ⌘ o ⌃'
+        : 'Esta tecla escribe texto: añade Ctrl o Alt',
+      navigation: isMac
+        ? 'Esta tecla sirve para moverse por listas y campos: añade ⌘, ⌃ o ⌥'
+        : 'Esta tecla sirve para moverse por listas y campos: añade Ctrl o Alt',
+      reserved: isMac
+        ? 'macOS o la edición de texto ya usa esta tecla'
+        : 'El sistema o la edición de texto ya usa esta tecla',
+      shell: isMac
+        ? 'En el terminal, esta tecla va al shell: añade ⌘, ⌃ o ⌥'
+        : 'En el terminal, esta tecla va al shell: añade Ctrl o Alt',
+    },
   },
   help: {
     button: 'Ayuda de esta app',
@@ -1075,9 +1205,14 @@ const es = {
         ],
         keys: [
           '; y un atajo: sugiere comandos guardados, ↑↓ para elegir, Tab o Enter para escribir',
-          `${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'}: insertar un comando guardado, ${isMac ? '⌘⇧K' : 'Ctrl+Shift+K'}: guardar la selección como comando`,
-          '⌘C / ⌘V: copiar, pegar',
-          'Ctrl+Mayús+C / V o clic derecho fuera de macOS',
+          { command: 'terminal.insertSnippet' },
+          { command: 'terminal.saveSnippet' },
+          { command: 'terminal.newTab' },
+          { command: 'terminal.closeTab' },
+          { command: 'terminal.copy' },
+          { command: 'terminal.paste' },
+          isMac ? '⌘C / ⌘V: copiar, pegar' : 'Clic derecho: copiar, pegar',
+          `${isMac ? '⌥' : 'Mayús'} + arrastrar: seleccionar texto mientras un programa usa el ratón (tmux, vim, htop)`,
         ],
         runs: ['La shell de inicio del usuario (como ssh)'],
       },
@@ -1098,11 +1233,11 @@ const es = {
         ],
         keys: [
           'Intro: abrir',
-          '⌘⌫ / Supr: eliminar',
-          '⌘⌥S: buscar',
-          '⌘⌥L: ruta',
-          '⌘⌥P: añadir al escritorio',
-          '⌘⇧N: nueva carpeta',
+          { command: 'files.delete' },
+          { command: 'files.copyToServer' },
+          { command: 'files.transfers' },
+          { command: 'files.addToDesktop' },
+          { command: 'files.newFolder' },
         ],
         runs: [
           'SFTP para leer y escribir',
@@ -1150,12 +1285,14 @@ const es = {
           'Descarga una imagen o ejecuta un contenedor nuevo desde un formulario (escrito en un terminal)',
           'Compose: stack nuevo desde una plantilla; up, pull, restart, down por proyecto (escrito en un terminal)',
           'Nueva red o volumen; copia un contenedor como comando docker run',
+          'Un servidor con Podman: la app Docker lo usa y ofrece Docker | Podman cuando el servidor tiene ambos',
         ],
         keys: [],
         runs: [
           'docker ps, stats, inspect, logs',
           'docker start/stop/restart (con confirmación)',
           'Cuando el socket de docker rechaza a un usuario fuera del grupo docker: el mismo comando otra vez con sudo, pidiendo la contraseña de sudo una vez por sesión si hace falta. Los comandos escritos en un terminal no cambian',
+          'Si el servidor tiene docker o podman (command -v), una vez, nunca con sudo; con Podman, los mismos comandos con podman',
         ],
       },
       logs: {
@@ -1180,8 +1317,20 @@ const es = {
           'Avisa cuando el archivo cambió en el servidor',
           'Guarda como root con sudo tras mostrar el comando exacto (conserva propietario, permisos y copia), o con sudoedit en la Terminal',
         ],
-        keys: ['⌘S: guardar', '⌘F: buscar'],
+        keys: [{ command: 'editor.save' }, { command: 'editor.find' }],
         runs: ['SFTP para leer, escribir un archivo temporal y luego renombrarlo'],
+      },
+      viewer: {
+        does: 'Mira las imágenes y reproduce los vídeos MP4 del servidor sin descargarlos. Imágenes: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO y SVG. Que un vídeo se reproduzca depende de los decodificadores de este sistema.',
+        actions: [
+          'Se abre al hacer doble clic en una imagen o un vídeo MP4 en Archivos',
+          'Recorre las demás imágenes y vídeos de la misma carpeta',
+          'Se pausa cuando Davish se bloquea y vuelve al mismo segundo al desbloquear',
+        ],
+        keys: ['← →: archivo anterior / siguiente', 'Espacio: reproducir / pausar'],
+        runs: [
+          'SFTP para leer el archivo mientras se muestra, como mucho 8 MB cada vez; no se escribe nada en disco',
+        ],
       },
       servers: {
         does: 'Todos los servidores de un vistazo: conectado o no, CPU, RAM, disco /, carga, tiempo activo, red y su última alerta.',
@@ -1192,8 +1341,9 @@ const es = {
           'Tarjetas con lecturas, o una lista compacta para muchos servidores',
           'Añadir, importar, editar o desconectar un servidor desde esta ventana',
           'Ejecutar un comando en varios servidores: cada uno en su pestaña de terminal, como mucho 4 a la vez; la pestaña que pregunta algo pasa al frente. Se confirma con el nombre de cada servidor y el comando exacto; con 3 servidores o más, o un comando que borra o detiene algo, hay que escribir el número. Actualizar paquetes usa el gestor de cada servidor con sudo -n',
+          'Conectar todos: los servidores mostrados que están caídos, de 4 en 4, con Detener; una clave de host nueva, un comando proxy por confirmar o una contraseña sin guardar se listan para ti en vez de preguntarse',
         ],
-        keys: ['⌘O (Ctrl+O): abrir Todos los servidores'],
+        keys: [{ command: 'global.allServers' }],
         runs: [
           'Para el mapa: los sitios de nginx, puertos en escucha, contenedores y discos de ese servidor, leídos al abrirlo (solo lectura)',
           'La misma lectura de /proc que Monitor, para cada servidor conectado, mientras la ventana está abierta',
@@ -1206,7 +1356,7 @@ const es = {
           'Atajos: escribe ;nombre en la Terminal, elige de la lista y pulsa Tab para obtener el comando',
           'Etiquetas para filtrar; {{nombre}} en un comando se pregunta antes de escribirlo',
           'Escribe un comando en Terminal sin ejecutarlo',
-          'Encuentra comandos guardados en Spotlight (⌘K)',
+          'Encuentra comandos guardados en Spotlight',
           'Guarda un comando desde el Registro de comandos',
         ],
         keys: [],
@@ -1251,6 +1401,22 @@ const es = {
         ],
         keys: [],
         runs: [],
+      },
+      ollama: {
+        does: 'Modelos de Ollama en el servidor, en contenedores o en el propio servidor, con un playground para probarlos.',
+        actions: [
+          'Encontrar Ollama en contenedores (por el puerto que publican) y en el servidor; añadir otra por su puerto',
+          'Modelos con su tamaño, parámetros, cuantización y si están en memoria',
+          'Descargar un modelo por su nombre con su progreso; sigue al cerrar la ventana',
+          'Actualizar o eliminar un modelo tras ver la petición',
+          'Playground: chatear con un modelo, la respuesta según llega',
+        ],
+        keys: [],
+        runs: [
+          'Buscar: ps, el cgroup y el entorno de los procesos ollama, systemctl show ollama, command -v docker',
+          'Buscar: docker ps -q y docker inspect, con sudo cuando el socket de docker te rechaza',
+          'Todo lo demás: peticiones HTTP a la API de Ollama por la conexión SSH; las descargas y eliminaciones van al Registro de comandos como comandos curl',
+        ],
       },
       database: {
         does: 'Bases de datos MariaDB/MySQL, PostgreSQL y MongoDB con su tamaño, y los archivos SQLite que añadas.',
@@ -1302,7 +1468,7 @@ const es = {
         does: 'Sitios, bloques server, upstreams; activar/desactivar sitios, probar la configuración antes de recargar, caducidad de los certificados TLS.',
         actions: [
           'Sin nginx en el servidor: escribe en un terminal el comando de instalación para su Linux',
-          'nginx en un contenedor Docker: lo indica y abre el contenedor en Docker en su lugar',
+          'nginx en un contenedor Docker o Podman: sus sitios, y la prueba y la recarga allí; los archivos montados desde el servidor se abren en el Editor, el resto en solo lectura',
           'Activar/desactivar un sitio',
           'Probar la configuración (nginx -t)',
           'Eliminar un sitio, con los certificados que solo usa él',
@@ -1314,6 +1480,7 @@ const es = {
         runs: [
           'nginx -T, nginx -t',
           'docker ps -a, solo en un servidor sin /etc/nginx, para encontrar un contenedor nginx',
+          'nginx en un contenedor: docker inspect y docker cp <container>:/etc/nginx - para leerlo, docker exec <container> nginx -t y nginx -s reload cuando la prueba pasa (con confirmación); podman donde la app Docker usa Podman',
           'systemctl reload nginx (con confirmación)',
           'Sitio nuevo: printf | tee, ln -s, nginx -t, reload; se vuelve a desactivar si la prueba falla (con confirmación)',
           'openssl x509 para leer la caducidad de los certificados',
@@ -1349,7 +1516,7 @@ const es = {
           'Las redirecciones a localhost:<otro puerto> se quedan en el servidor',
           'Davish guarda las cookies de sesión; el JS de la página no puede leerlas',
         ],
-        keys: ['⌘R: recargar'],
+        keys: [{ command: 'global.refresh' }],
         runs: ['direct-tcpip por SSH, sin comandos'],
       },
       security: {
@@ -1420,7 +1587,10 @@ const es = {
           'Al abrir Desplegar: lee package.json, pm2 jlist, systemctl show, docker ps (solo lectura)',
         ],
       },
-    } as Record<string, { does: string; actions: string[]; keys: string[]; runs: string[] }>,
+    } as Record<
+      string,
+      { does: string; actions: string[]; keys: (string | { command: string })[]; runs: string[] }
+    >,
   },
   tour: {
     skip: 'Omitir',
@@ -1430,7 +1600,10 @@ const es = {
     steps: [
       {
         title: 'Elige un servidor',
-        body: `Cada servidor es su propio espacio de trabajo. Cambia de servidor aquí o con ${isMac ? '⌘1…⌘9' : 'Ctrl+1…Ctrl+9'}.`,
+        body: (servers: string) =>
+          servers
+            ? `Cada servidor es su propio espacio de trabajo. Cambia de servidor aquí o con ${servers}.`
+            : 'Cada servidor es su propio espacio de trabajo. Cambia de servidor aquí.',
       },
       {
         title: 'Métricas',
@@ -1463,6 +1636,10 @@ const es = {
     show: 'Mostrar',
     newer: (v: string, cur: string) => `Ha salido Davish ${v} (tienes la ${cur}).`,
     upToDate: (cur: string) => `Tienes la última versión (${cur}).`,
+    move: (from: string, to: string) =>
+      `Davish se mueve a ${to}, instalado solo para ti, para poder actualizarse solo a partir de ahora. Luego se desinstala la copia de ${from}: Windows pide permiso una vez. Tus servidores, claves y ajustes se conservan.`,
+    readyMove: (v: string) =>
+      `Davish ${v} está descargado. Reiniciar ejecuta su instalador, que mueve Davish y pide permiso a Windows para quitar la copia antigua.`,
     unsigned:
       'Esta versión no está firmada para la actualización automática; abre la página de la versión para descargarla.',
     downloading: (pct: number) => `Descargando y comprobando la firma… ${pct}%`,
@@ -1666,6 +1843,21 @@ const es = {
       typeCount: (n: number) => `Escribe ${n} para confirmar:`,
       confirmRun: (n: number) => `Ejecutar en ${n}`,
     },
+    connectAll: {
+      button: (n: number) => `Conectar todos (${n})`,
+      done: (up: number, total: number) => `${up} de ${total} conectados`,
+      failed: (n: number) => `${n} con error`,
+      stopAt: (done: number, total: number) => `Detener · ${done}/${total}`,
+      needYou: (list: string) => `Te necesitan: ${list}`,
+      showFailed: 'Ver servidores con error',
+      stopped: 'Detenido',
+      reasons: {
+        secret: 'Hay que guardar su contraseña o frase de paso',
+        hostKey: 'Clave de host nueva por revisar',
+        proxy: 'Comando proxy por confirmar',
+        passphrase: 'La frase de paso de la clave no funcionó',
+      },
+    },
     overview: {
       add: 'Añadir',
       import: 'Importar',
@@ -1697,6 +1889,9 @@ const es = {
       connect: 'Conectar',
       switch: 'Cambiar a él',
       here: 'Este servidor',
+      sftpOnly: 'SFTP',
+      rdp: 'RDP',
+      openRDP: 'Abrir',
       hint: 'Las lecturas solo se recogen mientras esta ventana está abierta. Las alertas llegan por las notificaciones.',
     },
     map: {
@@ -1727,6 +1922,60 @@ const es = {
       filter: 'Filtrar servidores',
     },
   },
+  portableDialog: {
+    exportTitle: 'Exportar configuración',
+    importTitle: 'Importar configuración',
+    exportLead:
+      'Guarda tus servidores y algunos ajustes de aspecto en un archivo protegido con una frase de contraseña.',
+    contents: 'Nunca incluye: contraseñas, frases de claves ni claves privadas.',
+    passphrase: 'Frase de contraseña',
+    passphraseConfirm: 'Repite la frase de contraseña',
+    passphraseHint: 'Al menos 8 caracteres.',
+    mismatch: 'Las dos frases no coinciden.',
+    lostWarning: 'Davish no puede recuperar esta frase. Sin ella no se puede abrir el archivo.',
+    export: 'Exportar…',
+    saved: (path: string) => `Guardado en ${path}`,
+    cancel: 'Cancelar',
+    close: 'Cerrar',
+    importLead: 'Elige un archivo .davish y su frase. No cambia nada hasta que confirmes.',
+    chooseFile: 'Elegir archivo…',
+    noFile: 'Ningún archivo elegido',
+    chooseTitle: 'Elige una exportación de Davish',
+    preview: 'Vista previa',
+    modeLabel: 'Cuando un servidor ya está aquí',
+    merge: 'Combinar',
+    mergeHelp:
+      'Añade lo que falta; actualiza un servidor solo si la copia del archivo es más reciente. No elimina nada.',
+    overwrite: 'Reemplazar',
+    overwriteHelp:
+      'Hace que tus servidores coincidan con el archivo. Los que no estén en él se eliminan.',
+    sections: {
+      add: 'Se añadirán',
+      update: 'Se actualizarán',
+      remove: 'Se eliminarán',
+      keep: 'Se dejan como están aquí',
+      skip: 'No se pueden importar',
+      notes: 'A revisar tras importar',
+      same: 'Ya son iguales',
+    },
+    removeWarn:
+      'No están en el archivo. Reemplazar los elimina de este equipo, con sus contraseñas guardadas:',
+    reasons: {
+      localNewer: 'la copia de este equipo es más reciente',
+      noStamp: 'no se sabe qué copia es más reciente',
+      invalid: 'no es un servidor válido',
+      duplicate: 'aparece dos veces en el archivo',
+      deleted: 'marcado como eliminado en el archivo',
+      jumpLoop: 'bucle de saltos, salto quitado',
+      jumpMissing: 'falta el servidor de salto, salto quitado',
+      proxyConfirm: 'comando proxy del archivo: confirma antes de conectar',
+    },
+    settings: (n: number) => `Ajustes de aspecto que se escribirán: ${n}`,
+    nothing: 'Nada que importar: este equipo ya coincide con el archivo.',
+    applyMerge: 'Importar',
+    applyOverwrite: 'Reemplazar mis servidores',
+    done: (a: number, u: number, r: number) => `Añadidos ${a}, actualizados ${u}, eliminados ${r}.`,
+  },
   importDialog: {
     title: 'Importar servidores',
     lead: 'Davish solo lee este archivo y nunca escribe en él. Se omiten las entradas con comodines (*, ?) y los bloques Match.',
@@ -1734,6 +1983,9 @@ const es = {
     empty: 'No se han encontrado hosts concretos en ~/.ssh/config.',
     exists: 'ya añadido',
     via: (jump: string) => `vía ${jump}`,
+    knownHosts: 'known_hosts',
+    knownHostsLead:
+      'Los hosts a los que ssh se ha conectado (~/.ssh/known_hosts) van después, con tu usuario y sin más ajustes. Las entradas con hash no se pueden leer y se omiten.',
     proxy: 'comando proxy',
     selectAll: 'Seleccionar todo',
     submit: (n: number) =>
@@ -1743,6 +1995,64 @@ const es = {
     source: 'Importar desde',
     tabSSH: '~/.ssh/config',
     tabAnsible: 'Inventario de Ansible',
+    tabPutty: 'PuTTY',
+    puttyLead:
+      'Sesiones guardadas en PuTTY en este equipo. Davish solo las lee: los ajustes y las claves de PuTTY quedan como están.',
+    puttyNotes: {
+      proxy: 'Su proxy no se importa: pon un host de salto en Editar servidor si lo necesita.',
+      tunnel: 'Sus redirecciones de puertos no se importan: ábrelas en Puertos.',
+      keyMissing: 'El archivo de clave que indica no está: elige otro en Editar servidor.',
+    },
+    puttySkips: {
+      protocol: 'No es SSH (Telnet, serie, raw o rlogin)',
+      noHost: 'Sin nombre de host',
+    },
+    tabTabby: 'Tabby',
+    tabVoltius: 'Voltius',
+    tabbyLead:
+      'Perfiles guardados en Tabby; sus grupos se convierten en grupos. Davish solo lee el archivo: las contraseñas que Tabby guardó siguen en tu llavero.',
+    tabbyNotFound:
+      'No se encontró el config.yaml de Tabby: elígelo (un Tabby portátil lo guarda en data/, junto a la aplicación).',
+    tabbyEmpty: 'No hay perfiles SSH en este archivo.',
+    tabbyChooseTitle: 'Elige el config.yaml de Tabby',
+    tabFinalShell: 'FinalShell',
+    finalShellLead:
+      'Conexiones guardadas en FinalShell; las carpetas pasan a ser grupos. Solo lectura: no se lee ninguna contraseña ni clave.',
+    finalShellNotFound:
+      'No encontrado: elige la carpeta de datos de FinalShell (en Windows, donde está instalado).',
+    finalShellEmpty: 'No hay conexiones SSH aquí.',
+    finalShellChooseTitle: 'Elige la carpeta de datos de FinalShell',
+    chooseFolder: 'Elegir carpeta…',
+    voltiusLead:
+      'Un archivo exportado desde Voltius (Settings → Import/Export → Export, JSON). Las carpetas se convierten en grupos. Una exportación sin cifrar guarda tus contraseñas y claves en texto claro: bórrala cuando termines, o expórtala cifrada.',
+    voltiusNoFile: 'No se ha elegido ninguna exportación',
+    voltiusChooseTitle: 'Elige una exportación de Voltius',
+    voltiusEmpty: 'No hay conexiones SSH en esta exportación.',
+    voltiusPassphrase: 'Esta exportación está cifrada. Su frase de contraseña:',
+    voltiusOpen: 'Abrir',
+    voltiusPasswords: 'Importar también las contraseñas',
+    voltiusPasswordsHint:
+      'Se guardan en el llavero de este equipo, solo para los servidores que añade esta importación. Al cambiarlo se vuelve a leer el archivo.',
+    passwordTag: 'contraseña',
+    appNotes: {
+      password: 'Su contraseña no se importa: se pedirá al conectar.',
+      keyInApp: (app: string) =>
+        `Su clave se queda en ${app}: Davish prueba tu agente SSH y las claves de ~/.ssh.`,
+      keyMissing: 'El archivo de clave que indica no está: elige otro en Editar servidor.',
+      moreKeys: 'Solo se usa su primer archivo de clave.',
+      proxy: 'Su proxy no se importa: pon un host de salto en Editar servidor si lo necesita.',
+      tunnel: 'Sus redirecciones de puertos no se importan: ábrelas en Puertos.',
+      knock: 'Su port knocking no se importa.',
+      netbird: 'Su inicio de sesión de NetBird no se importa.',
+      jumpMissing:
+        'No se encontró su host de salto: se conecta directamente hasta que pongas uno en Editar servidor.',
+    },
+    appSkips: {
+      protocol: 'No es SSH',
+      noHost: 'Sin nombre de host',
+      badHost: (v: string) => `Davish no puede usar «${v}» como nombre de host`,
+      badUser: (v: string) => `Davish no puede usar «${v}» como nombre de usuario`,
+    },
     ansibleLead:
       'Un inventario INI (como /etc/ansible/hosts). Davish solo lee el archivo: los grupos sirven para elegir y no se guardan, y nunca se leen las contraseñas que contenga. Se omiten los hosts con plantillas ({{ }}), valores de Vault o una conexión que no es SSH.',
     noFile: 'No se ha elegido ningún inventario',
@@ -1766,10 +2076,37 @@ const es = {
       sshArgs: (names: string) => `opciones de ssh no importadas: ${names}`,
     },
   },
+  savedLogins: {
+    title: 'Accesos guardados',
+    none: 'No hay accesos guardados. Guarda uno desde el formulario del servidor.',
+    remove: 'Quitar',
+    removeTitle: (name: string) => `¿Quitar «${name}»?`,
+    removeBody:
+      'Solo se quitan el acceso guardado y su contraseña o frase. Los servidores que se rellenaron con él conservan su propia copia.',
+    password: 'contraseña',
+    agent: 'agente SSH',
+    secretSaved: 'secreto guardado',
+  },
   serverDialog: {
     addTitle: 'Añadir un servidor por SSH',
     editTitle: 'Editar servidor',
     duplicateTitle: 'Duplicar un servidor',
+    protocol: 'Conexión',
+    protocolSSH: 'SSH',
+    protocolSSHHint: 'Terminal, servicios, Docker y las demás apps.',
+    protocolSFTP: 'Solo SFTP',
+    protocolSFTPHint: 'Solo Archivos, sin shell. Para cuentas que solo permiten SFTP.',
+    protocolRDP: 'RDP',
+    protocolRDPHint: 'Abre el Escritorio remoto de este equipo. Davish no abre un shell.',
+    protocolContainer: 'Contenedor',
+    protocolContainerHint:
+      'Terminal, archivos y las demás apps en un contenedor de este equipo, con docker exec. Sin SSH.',
+    domain: 'Dominio',
+    domainHint: 'Opcional. No es la contraseña.',
+    passwordWindows:
+      'En Windows también queda en el Administrador de credenciales, fuera del bloqueo de Davish.',
+    passwordLinux:
+      'En Linux, guarda una contraseña. FreeRDP no puede pedirla aquí. El primer certificado se recuerda; uno distinto después se rechaza.',
     name: 'Nombre visible',
     namePlaceholder: 'p. ej. mi-vps',
     host: 'Host',
@@ -1787,6 +2124,14 @@ const es = {
     passphrase: 'Frase de paso (si la clave tiene)',
     password: 'Contraseña',
     secretSaved: 'Guardada en el llavero. Déjala vacía para conservarla.',
+    savedLogin: 'Acceso guardado',
+    savedLoginNone: 'Ninguno',
+    savedLoginHint:
+      'Se rellenan su usuario y su clave; su contraseña o frase se copia a este servidor al guardar.',
+    keepLogin: 'Guardar este acceso para otros servidores',
+    loginName: 'Nombre del acceso',
+    keepLoginHint:
+      'Su contraseña o frase va al llavero del sistema, nunca a un archivo. Elígelo en este formulario para el próximo servidor.',
     secretHint: 'Se guarda en el llavero del sistema, nunca en un archivo.',
     tag: 'Etiqueta',
     tagNone: 'Ninguna',
@@ -1795,6 +2140,10 @@ const es = {
       'Se muestra junto al nombre del servidor para distinguir entornos. El color de abajo la tiñe.',
     group: 'Grupo',
     groupPlaceholder: 'p. ej. my-amazing-app',
+    notes: 'Notas',
+    notesPlaceholder: 'Qué corre aquí, para quién, cómo se despliega…',
+    notesHint:
+      'Markdown, guardado en este equipo y en su README. No para contraseñas: van en el inicio de sesión de arriba.',
     groupHint: 'Los servidores con el mismo grupo se muestran juntos en Todos los servidores.',
     color: 'Color',
     colorNone: 'Sin color',
@@ -1809,9 +2158,6 @@ const es = {
     proxyHint:
       'Un comando de shell cuyo stdin y stdout transportan la conexión, como el ProxyCommand de ssh, para servidores detrás de un relé como websocat. Los tokens %h, %p y %r se sustituyen por host, puerto y usuario.',
     addContainerTitle: 'Añadir un contenedor',
-    kind: 'Conectar a',
-    kindSsh: 'Servidor SSH',
-    kindContainer: 'Contenedor Docker',
     runtime: 'Entorno',
     runtimeDocker: 'Contenedor',
     runtimeSandbox: 'Docker sandbox',
@@ -1836,6 +2182,7 @@ const es = {
     confirmDeleteButton: 'Eliminar',
   },
   connError: {
+    viewNewKey: 'Ver la clave nueva…',
     title: (name: string) => `No se pudo conectar a “${name}”`,
     hint: 'El recuadro de abajo explica qué falló. Cópialo y envíalo con tu informe de error: no contiene contraseñas, claves, host ni nombre de usuario.',
     copy: 'Copiar error',
@@ -1848,6 +2195,15 @@ const es = {
     reconnect: 'Reconectar',
     details: 'Detalles',
   },
+  loginCheck: {
+    title: 'Termina de iniciar sesión',
+    body: (name: string, host: string) =>
+      `${name} (${host}) te pide que termines de iniciar sesión antes de dejar entrar a Davish. Abre el enlace, inicia sesión y Davish se conectará solo. Espera hasta 5 minutos.`,
+    hint: 'El enlace viene del servidor. Comprueba adónde lleva antes de iniciar sesión.',
+    waiting: 'Esperando a que termines de iniciar sesión en el navegador…',
+    open: 'Abrir enlace',
+    cancel: 'Cancelar',
+  },
   hostKey: {
     title: 'Confirmar un servidor nuevo',
     body: (host: string) =>
@@ -1856,14 +2212,27 @@ const es = {
     fingerprint: 'Huella',
     accept: 'Confiar y conectar',
     reject: 'Cancelar',
+    changed: {
+      title: (name: string) => `La clave de host de ${name} cambió`,
+      warn: 'La clave que acaba de presentar el servidor no coincide con la que guardó Davish. Puede que el servidor se haya reinstalado o cambiado su clave, pero también podría haber alguien en medio leyendo la conexión. Reemplázala solo si sabes por qué cambió y comparaste la huella nueva con la del propio servidor.',
+      check: 'En el servidor, esto muestra la huella real para comparar:',
+      host: 'Servidor',
+      remove: 'Se quitará del known_hosts de Davish',
+      add: 'Clave nueva que presentó el servidor',
+      type: (host: string) => `Escribe ${host} para confirmar`,
+      replace: 'Reemplazar clave y conectar',
+      loading: 'Leyendo las claves…',
+      none: 'Davish no guarda ninguna otra clave para este servidor.',
+    },
   },
   proxyConfirm: {
     title: (name: string) => `¿Ejecutar este comando para llegar a ${name}?`,
-    body: 'A este servidor se llega mediante un comando que se ejecuta en este equipo, como hace ssh con un ProxyCommand. No se escribió aquí (por ejemplo, vino de una importación), así que Davish pregunta una vez. Esta es la línea que ejecutará:',
+    body: 'A este servidor se llega mediante un comando que se ejecuta en este equipo, como hace ssh con un ProxyCommand. Davish pregunta una vez antes de ejecutarlo por primera vez, lo hayas escrito tú o venga de una importación. Esta es la línea que ejecutará:',
     action: 'Ejecutar y recordar',
     note: 'Davish vuelve a preguntar si el comando cambia.',
   },
   notifications: {
+    clearAll: 'Borrar todo',
     showDisk: 'Mostrar disco',
     title: 'Notificaciones',
     empty: 'No hay notificaciones',
@@ -1882,6 +2251,8 @@ const es = {
     showLogs: 'Mostrar registros',
     certExpiring: (server: string) => `Un certificado TLS de ${server} caduca pronto`,
     certExpired: (server: string) => `Un certificado TLS de ${server} ha caducado`,
+    certRenewHint:
+      'Los certificados de Let’s Encrypt se renuevan 30 días antes de caducar, así que puede que la renovación automática no funcione. Revisa la renovación automática de HTTPS en Nginx.',
     certBody: (path: string, days: number) =>
       days >= 0
         ? `A ${path} le ${days === 1 ? 'queda' : 'quedan'} ${days} ${days === 1 ? 'día' : 'días'}.`
@@ -1897,7 +2268,12 @@ const es = {
     label: 'Dock',
     open: 'Abrir',
     show: 'Mostrar',
-    keep: 'Mantener en el Dock',
+    keepAll: 'Mantener en el Dock en todos los servidores',
+    keepOnlyOn: (server: string) => `Mantener en el Dock solo en ${server}`,
+    keepOn: (server: string) => `Mantener en el Dock en ${server}`,
+    removeAll: 'Quitar del Dock en todos los servidores',
+    removeOnlyFrom: (server: string) => `Quitar del Dock solo en ${server}`,
+    remove: 'Quitar del Dock',
     close: 'Cerrar',
   },
   launchpad: {
@@ -1906,7 +2282,10 @@ const es = {
     none: 'Ninguna app coincide.',
     pin: (app: string) => `Fijar ${app} en el Dock`,
     unpin: (app: string) => `Quitar ${app} del Dock`,
+    unpinHere: (app: string, server: string) => `Quitar ${app} del Dock en ${server}`,
     unavailable: (os: string) => `Aún no disponible en servidores ${os}`,
+    unavailableSFTP: 'Solo SFTP: esta app necesita un shell',
+    unavailableRDP: 'El Escritorio remoto se abre fuera de Davish',
     hint: '←→↑↓ elegir · Intro abrir · Esc cerrar',
     all: 'Todas',
     recent: 'Recientes',
@@ -1920,7 +2299,8 @@ const es = {
       system: 'Sistema',
     },
     resetDock: 'Restaurar el Dock por defecto',
-    resetConfirm: 'Haz clic otra vez para restaurar',
+    resetAll: 'En todos los servidores',
+    resetOn: (server: string) => `Solo en ${server}`,
   },
   deploys: {
     doneTitle: (repo: string, server: string) => `${repo} desplegado en ${server}`,
@@ -2055,10 +2435,22 @@ const es = {
     copy: 'Copiar',
     paste: 'Pegar',
     selectAll: 'Seleccionar todo',
+    inputRefused: 'Comando no escrito: tiene un carácter de control',
     mockBanner:
       '\x1b[33mSesión simulada:\x1b[0m sin conexión SSH real. Escribe \x1b[1mhelp\x1b[0m para ver los comandos.',
   },
   files: {
+    tabs: {
+      open: 'Abrir en una pestaña nueva',
+      label: 'Pestañas',
+      new: 'Nueva pestaña',
+      close: 'Cerrar pestaña',
+      next: 'Pestaña siguiente',
+      previous: 'Pestaña anterior',
+    },
+    recent: 'Recientes',
+    recentClear: 'Olvidar las carpetas abiertas hace poco en este servidor',
+    recentClearShort: 'Borrar',
     places: 'Lugares',
     back: 'Atrás',
     forward: 'Adelante',
@@ -2150,12 +2542,78 @@ const es = {
     cancel: 'Cancelar',
     deleteTitle: (name: string) => `¿Eliminar «${name}»?`,
     deleteFile: 'El archivo se borrará del servidor para siempre; no hay papelera.',
+    sftpOnlyNeedsShell:
+      'Este servidor es solo SFTP. Esto necesita un shell, así que no está disponible.',
     deleteDir: 'La carpeta vacía se borrará del servidor para siempre.',
     deleteNonEmpty:
       'Esta carpeta no está vacía. Todos sus archivos y subcarpetas se borrarán del servidor para siempre; no hay papelera.',
     deleteLink: 'Solo se borra el enlace; aquello a lo que apunta se queda.',
     typeName: (name: string) => `Escribe «${name}» para confirmar`,
+    compressManyTitle: (n: number) => `Comprimir ${n.toLocaleString('es-ES')} elementos`,
+    compressManyHint:
+      'Van a un solo archivo llamado Archive, junto a ellos; no se sobrescribe nada.',
+    compressManyAction: (n: number) => `Comprimir ${n.toLocaleString('es-ES')} elementos…`,
+    copyToManyTitle: (n: number) => `Copiar ${n.toLocaleString('es-ES')} elementos a otro servidor`,
+    copyToManyAction: (n: number) =>
+      `Copiar ${n.toLocaleString('es-ES')} elementos a otro servidor…`,
+    dragManyHint: 'Suelta en una carpeta de otro servidor en la barra lateral para copiar',
+    perm: {
+      menu: 'Permisos…',
+      title: (name: string) => `Permisos de «${name}»`,
+      manyTitle: (n: number) => `Permisos de ${n.toLocaleString('es-ES')} elementos`,
+      mode: 'Modo',
+      owner: 'Propietario',
+      group: 'Grupo',
+      others: 'Otros',
+      read: 'Leer',
+      write: 'Escribir',
+      run: 'Ejecutar',
+      keep: (name: string) => `Sin cambios (${name})`,
+      linksLeft: (n: number) =>
+        `${n === 1 ? 'Se deja fuera un enlace' : `Se dejan fuera ${n.toLocaleString('es-ES')} enlaces`}: los permisos de un enlace son los de aquello a lo que apunta.`,
+      noAccounts:
+        'No se pudieron leer los usuarios y grupos del servidor, así que el propietario y el grupo no cambian.',
+      notInside:
+        'Solo cambian estos elementos; lo que hay dentro de una carpeta conserva sus propios permisos.',
+      ssh: 'Esto está en una carpeta .ssh. SSH rechaza las claves que otros pueden leer o escribir, así que un modo erróneo aquí puede dejarte sin acceso a este servidor.',
+      nothing: 'Todavía no hay nada que cambiar.',
+      apply: 'Aplicar',
+      applying: 'Aplicando…',
+    },
+    move: {
+      menu: 'Mover a…',
+      title: (name: string) => `Mover «${name}»`,
+      manyTitle: (n: number) => `Mover ${n.toLocaleString('es-ES')} elementos`,
+      dest: 'A la carpeta',
+      parent: 'Carpeta superior',
+      real: (path: string) => `Esa carpeta es ${path}.`,
+      conflicts: (n: number) =>
+        `${n === 1 ? 'Un nombre ya está' : `${n.toLocaleString('es-ES')} nombres ya están`} en esa carpeta. No se mueve nada hasta cambiarlo o quitarlo allí.`,
+      taken: 'ya está allí',
+      hint: 'No se reemplaza nada: un nombre que ya está en la carpeta detiene el movimiento.',
+      action: 'Mover',
+      moving: 'Moviendo…',
+      stopped: (why: string) => `Detenido: ${why} Lo que se movió antes queda en la nueva carpeta.`,
+      done: (n: number) =>
+        `${n === 1 ? '1 elemento movido' : `${n.toLocaleString('es-ES')} elementos movidos`}`,
+      dropHere: (name: string) => `Suelta para mover a «${name}»`,
+    },
     deleting: 'Eliminando…',
+    nSelected: (n: number) => `${n.toLocaleString('es-ES')} seleccionados`,
+    selectedCount: (n: number, size: string) =>
+      `${n.toLocaleString('es-ES')} seleccionados · ${size}`,
+    downloadMany: (n: number) => `Descargar ${n.toLocaleString('es-ES')} elementos`,
+    deleteManyTitle: (n: number) => `¿Eliminar ${n.toLocaleString('es-ES')} elementos?`,
+    deleteManyAction: (n: number) => `Eliminar ${n.toLocaleString('es-ES')} elementos`,
+    deleteMany: 'Estos elementos se eliminarán del servidor para siempre; no hay papelera.',
+    deleteManyNonEmpty: (n: number) =>
+      `Estos elementos se eliminarán del servidor para siempre; no hay papelera. ${n === 1 ? 'Una carpeta no está vacía' : `${n} carpetas no están vacías`}: todo su contenido se elimina también.`,
+    deleteManyOrder: 'Se eliminan uno a uno, en este orden; el primero que falle detiene el resto.',
+    manyLink: 'solo el enlace',
+    manyNonEmpty: 'carpeta con contenido',
+    manyEmptyDir: 'carpeta vacía',
+    manyStopped: (name: string, done: number, total: number, why: string) =>
+      `Detenido en «${name}» tras eliminar ${done} de ${total}: ${why}`,
     renameTitle: (name: string) => `Renombrar «${name}»`,
     newName: 'Nombre nuevo',
     renameSlash: 'El nombre no puede contener /.',
@@ -2250,6 +2708,20 @@ const es = {
       'Unfold line': 'Desplegar línea',
     },
   },
+  viewer: {
+    emptyTitle: 'Ningún archivo abierto',
+    emptyHint: 'Haz doble clic en una imagen o un vídeo MP4 en Archivos.',
+    cannotShow: (name: string) =>
+      `No se puede mostrar ${name}: el archivo ya no está, no se puede leer o no es una imagen que este sistema sepa dibujar.`,
+    cannotPlay: (name: string) =>
+      `No se puede reproducir ${name} aquí: este sistema no tiene decodificador para su formato. Descárgalo para reproducirlo en otro sitio.`,
+    noVideoHere: (name: string) =>
+      `No se puede reproducir ${name}: el Visor aún no reproduce vídeo en Linux. Descárgalo para reproducirlo en otro sitio.`,
+    disconnected: 'El servidor no está conectado. El archivo vuelve cuando se reconecte.',
+    prev: 'Archivo anterior',
+    next: 'Archivo siguiente',
+    count: (i: number, n: number) => `${i} de ${n}`,
+  },
   transfers: {
     uploadFailed: (name: string) => `No se pudo subir «${name}»`,
     downloadFailed: (name: string) => `No se pudo descargar «${name}»`,
@@ -2281,8 +2753,257 @@ const es = {
     openFolder: 'Abrir carpeta',
     route: (from: string, to: string) => `${from} → ${to}`,
   },
+  sync: {
+    title: 'Cuenta de davish.app',
+    beta: 'Beta',
+    intro:
+      'Vincula este equipo a tu cuenta de davish.app para sincronizar servidores, ajustes y comandos guardados, con cifrado de extremo a extremo. Sin cuenta, Davish funciona igual que antes y nada sale de este equipo.',
+    signIn: 'Iniciar sesión',
+    create: 'Crear cuenta',
+    waiting: 'Confirma este código en davish.app',
+    codeHint: 'Confírmalo solo si el navegador muestra este mismo código.',
+    openAgain: 'Abrir la página de nuevo',
+    signedInAs: (email: string) => `Sesión iniciada como ${email}`,
+    devices: (n: number) =>
+      n === 1 ? '1 dispositivo con sesión iniciada' : `${n} dispositivos con sesión iniciada`,
+    signOut: 'Cerrar sesión',
+    signOutHint:
+      'Al cerrar sesión se conservan todos los servidores, ajustes y comandos guardados de este equipo.',
+    noKeychain:
+      'Este equipo no tiene llavero, así que la sesión no se puede guardar: vuelve a iniciar sesión la próxima vez que abras Davish.',
+    keys: {
+      title: 'Sincronización cifrada',
+      noneIntro:
+        'Activa la sincronización para poner una frase de contraseña a la cuenta. Los datos se cifran en este equipo antes de salir; el servidor no puede leerlos.',
+      turnOn: 'Activar sincronización…',
+      passphrase: 'Frase de contraseña',
+      passphraseHint:
+        'Al menos 10 caracteres, distinta de tu contraseña de davish.app. Davish nunca la envía a ningún sitio.',
+      repeat: 'Repite la frase',
+      mismatch: 'Las dos frases no coinciden.',
+      create: 'Crear claves',
+      working: 'Trabajando…',
+      kitTitle: 'Kit de emergencia',
+      kitIntro:
+        'Se muestra una sola vez. Guárdalo en un lugar seguro fuera de este equipo: en papel o en un gestor de contraseñas.',
+      secretKey: 'Secret Key',
+      secretKeyHint: 'Necesaria junto con la frase para añadir un equipo nuevo.',
+      recoveryKey: 'Clave de recuperación',
+      recoveryKeyHint: 'Abre la cuenta si olvidas la frase.',
+      warning:
+        'Davish no puede recuperar tus datos si pierdes la frase y la clave de recuperación.',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      save: 'Guardar en archivo…',
+      saveTitle: 'Guardar kit de emergencia',
+      saved: (path: string) => `Guardado: ${path}`,
+      confirm: 'He guardado el kit de emergencia en un lugar seguro',
+      done: 'Listo',
+      lockedIntro:
+        'La sincronización está activa en esta cuenta. Desbloquéala en este equipo con tu frase y la Secret Key del kit de emergencia.',
+      recoveryIntro:
+        'La clave de recuperación abre las claves de la cuenta. Elige una frase de contraseña nueva: recibirás una Secret Key nueva en un Emergency Kit nuevo, y tus otros ordenadores la pedirán la próxima vez que se desbloqueen.',
+      newPassphrase: 'Frase de contraseña nueva',
+      currentPassphrase: 'Frase de contraseña actual',
+      changePassphrase: 'Cambiar frase de contraseña…',
+      changeButton: 'Cambiar frase de contraseña',
+      changeHint:
+        'Tus datos sincronizados no cambian, y la Secret Key y la clave de recuperación siguen funcionando. Los otros ordenadores pedirán la frase nueva la próxima vez que se desbloqueen.',
+      changed: 'Se cambió la frase de contraseña.',
+      resetButton: 'Desbloquear y elegir frase',
+      lostBoth: '¿Perdiste ambas?',
+      lostBothText:
+        'Sin la frase de contraseña y la Secret Key, o la clave de recuperación, nadie puede abrir los datos sincronizados, tampoco davish.app: se cifran con claves que solo tenías tú, y ningún restablecimiento los recupera.',
+      lostBothHere:
+        'Todo lo de este ordenador sigue igual, y un ordenador que siga desbloqueado continúa sincronizando.',
+      rekeyedIntro:
+        'Las claves de la cuenta se cambiaron en otro ordenador. Escribe tu frase de contraseña y la Secret Key nueva del Emergency Kit nuevo para seguir sincronizando en este.',
+      unlock: 'Desbloquear',
+      useRecovery: 'Usar la clave de recuperación',
+      usePassphrase: 'Usar la frase y la Secret Key',
+      unlocked: 'La sincronización está desbloqueada en este equipo.',
+      unlockedHint: 'Vincula este equipo abajo para combinar sus datos con la cuenta.',
+      fileHead: 'Kit de emergencia de Davish',
+      fileMade: (date: string, email: string) => `Creado el ${date} para ${email}`,
+      fileKeep:
+        'Guarda este archivo en un lugar seguro, fuera de tu equipo. Quien tenga esta Secret Key y tu frase, o la clave de recuperación, puede abrir tus datos sincronizados.',
+      errors: {
+        passphrase_short: 'La frase necesita al menos 10 caracteres.',
+        passphrase_common: 'Esta frase es demasiado común. Elige una propia.',
+        keys_exist:
+          'La sincronización se activó desde otro equipo. Desbloquéala con el kit de emergencia.',
+        wrong_unlock: 'La frase, la Secret Key o la clave de recuperación no es correcta.',
+        key_typo: 'La clave no se escribió bien. Revisa cada carácter.',
+        key_changed:
+          'La clave de la cuenta es distinta de la que este equipo vio antes, así que Davish detuvo la sincronización. Compruébalo desde otro de tus equipos.',
+        new_epoch:
+          'Las claves de la cuenta cambiaron más de una vez desde la última sincronización de este ordenador, así que no puede comprobarlas. Cierra la sesión en este ordenador, vuelve a iniciarla y desbloquéalo con el Emergency Kit.',
+        secret_key_needed:
+          'Este ordenador no guarda ninguna Secret Key. Escribe la del Emergency Kit.',
+        not_unlocked: 'Primero desbloquea la sincronización en este ordenador.',
+        record_unreadable:
+          'Un registro de la cuenta no se abre con su clave, así que las claves no se cambiaron.',
+        rekeyed_elsewhere:
+          'Las claves se acaban de cambiar en otro ordenador. Desbloquea primero la sincronización con ellas.',
+        revoke_self: 'Para quitar este ordenador de la cuenta, cierra la sesión.',
+        keys_busy:
+          'Las claves de la cuenta cambiaron mientras tanto en otro ordenador. Inténtalo de nuevo.',
+      },
+    },
+    deviceList: {
+      title: 'Dispositivos',
+      thisComputer: 'Este ordenador',
+      lastSeen: (when: string) => `visto por última vez ${when}`,
+      revoked: 'Sesión cerrada',
+      revoke: 'Cerrar sesión…',
+      none: 'No hay dispositivos.',
+      confirmTitle: (name: string) => `¿Cerrar la sesión de «${name}»?`,
+      confirmEffect: (name: string) =>
+        `«${name}» sale de la cuenta al instante y deja de sincronizar. Conserva los servidores, ajustes y comandos guardados que ya tiene: no se borra nada en ese ordenador.`,
+      confirmRekey:
+        'Después puedes cambiar las claves de la cuenta para que no pueda leer nada de lo que se sincronice desde entonces.',
+      confirmRekeyLocked:
+        'Para que no pueda leer lo que se sincronice desde entonces, desbloquea la sincronización en este ordenador y cambia las claves de la cuenta.',
+      confirmButton: 'Cerrar su sesión',
+      rekeyHint:
+        'Unas claves nuevas impiden que un ordenador sin sesión lea lo que se sincronice después.',
+      rekeyOpen: 'Cambiar claves…',
+      rekeyTitle: 'Cambiar las claves de la cuenta',
+      rekeyAfterRevoke: (name: string) =>
+        `«${name}» ya no tiene sesión. Cambia las claves ahora para que no pueda leer lo que se sincronice a partir de ahora.`,
+      rekeyEffect:
+        'Todos los registros se cifran de nuevo con claves nuevas. Recibes una Secret Key y una clave de recuperación nuevas, y las antiguas dejan de funcionar; tus otros ordenadores pedirán una vez la frase de contraseña y la Secret Key nueva. Un ordenador sin sesión conserva lo que ya descargó.',
+      rekeyButton: 'Cambiar claves',
+      rekeyLater: 'Más tarde',
+      rekeyKitIntro:
+        'Se muestra una sola vez. Las dos claves son nuevas: sustituye tu Emergency Kit anterior por este y usa esta Secret Key en tus otros ordenadores.',
+      newTitle: (name: string) => `Un ordenador nuevo ha iniciado sesión: ${name}`,
+      newBody:
+        'Si no has sido tú, cierra su sesión en Ajustes → Cuenta y cambia las claves de la cuenta.',
+    },
+    link: {
+      title: 'Este equipo y la cuenta',
+      intro:
+        'Vincular combina lo que hay en este equipo con la cuenta. Davish muestra antes cada cambio y guarda una copia de los servidores y ajustes de este equipo antes de escribir nada.',
+      start: 'Vincular este equipo…',
+      checking: 'Leyendo la cuenta…',
+      linkedTo: (email: string) => `Este equipo está vinculado con ${email}.`,
+      linkedHint: 'Este equipo se sincroniza con la cuenta en segundo plano.',
+      unfinished: (email: string) => `Un vínculo con ${email} no terminó.`,
+      unfinishedHint:
+        'Continúa para terminarlo o cancélalo: lo que ya escribió aquí se queda y su copia de seguridad se conserva.',
+      resume: 'Continuar',
+      cancelLink: 'Cancelar vínculo',
+      previewTitle: 'Lo que hará el vínculo',
+      otherAccount: (before: string, now: string) =>
+        `Este equipo estuvo vinculado con ${before}. Vincularlo con ${now} también combina los datos de este equipo en esa cuenta.`,
+      otherAccountConfirm: 'Sí, vincular con esta cuenta',
+      upload: 'Solo en este equipo: se subirá',
+      add: 'Solo en la cuenta: se añadirá aquí',
+      differ: 'En ambos pero distinto: gana la edición más reciente',
+      same: 'Ya son iguales',
+      kept: 'Se queda en este equipo, no se sube',
+      keptDeleted: 'borrado en la cuenta',
+      keptInvalid: 'otros dispositivos no podrían leerlo',
+      newerHere: 'más reciente aquí',
+      newerAccount: 'más reciente en la cuenta',
+      unreadable: (n: number) =>
+        n === 1
+          ? '1 elemento de la cuenta no se pudo leer y se queda allí sin cambios.'
+          : `${n} elementos de la cuenta no se pudieron leer y se quedan allí sin cambios.`,
+      pairsTitle: 'Probablemente el mismo servidor',
+      pairsHint:
+        'Mismo host, usuario y puerto con dos nombres. Unir conserva la copia de la cuenta y le pasa las contraseñas guardadas y los ajustes de este equipo.',
+      join: 'Unir',
+      keepBoth: 'Conservar ambos',
+      nothing: 'Nada que cambiar: este equipo y la cuenta ya coinciden.',
+      types: { server: 'Servidor', setting: 'Ajuste', snippet: 'Comando guardado' },
+      merge: 'Vincular',
+      working: 'Vinculando…',
+      result: (uploaded: number, added: number, updated: number, joined: number) =>
+        `Vinculado: ${uploaded} subidos, ${added} añadidos, ${updated} actualizados, ${joined} unidos.`,
+      notJoined:
+        'Estos siguen siendo dos servidores, porque sus contraseñas guardadas difieren o el llavero falló:',
+      restart: 'Reinicia Davish para que todas las ventanas usen los servidores unidos.',
+      restartNow: 'Reiniciar ahora',
+      backups: 'Copias de antes de vincular',
+      restore: 'Restaurar…',
+      restoreTitle: (when: string) => `Restaurar la copia de ${when}`,
+      restoreHint: 'Solo cambia este equipo. La cuenta lo conserva todo.',
+      restoreRemove: 'Se quita de este equipo',
+      restoreSecrets: 'con sus contraseñas guardadas',
+      restoreAdd: 'Se recupera',
+      restoreChange: 'Vuelve a como estaba',
+      restoreSettings: (n: number) =>
+        n === 1 ? '1 ajuste vuelve a como estaba' : `${n} ajustes vuelven a como estaban`,
+      restoreNothing: 'Esta copia coincide con el equipo ahora: nada que restaurar.',
+      restoreApply: 'Restaurar',
+      restored: 'Restaurado.',
+      historyTitle: 'Copias que la sincronización reemplazó',
+      historyHint:
+        'Cuando este equipo y otro cambiaron lo mismo, se conservó el cambio más reciente; la otra copia queda aquí 30 días.',
+      historyHere: 'la copia de este equipo',
+      historyAccount: 'la copia de la cuenta',
+      historyConfirm: (name: string) =>
+        `¿Devolver esta copia de ${name} a este equipo? Reemplaza la actual y la sincronización la envía a tus otros equipos.`,
+      historyRestored: 'Restaurado; la sincronización lo enviará.',
+      deletedTitle: (n: number) => `${n} borrados por la sincronización`,
+      undo: 'Deshacer',
+      undoFailed: 'No se pudo deshacer',
+      heldIncomingTitle: (n: number) => `Borrados en la cuenta: ${n}`,
+      heldIncomingHint:
+        'Otro equipo borró estos y siguen aquí. La sincronización solo borra tantos si tú lo dices.',
+      heldOutgoingTitle: (n: number) => `Ya no están en este equipo: ${n}`,
+      heldOutgoingHint:
+        'Ya no están aquí pero siguen en la cuenta. La sincronización solo borra tantos en tus otros equipos si tú lo dices.',
+      keepThem: 'Conservarlos',
+      putBack: 'Devolverlos aquí',
+      deleteHere: (n: number) => `Borrar ${n} aquí`,
+      deleteEverywhere: (n: number) => `Borrar ${n} en todas partes`,
+      heldDeleted: 'Borrados.',
+      heldChanged:
+        'Llegaron más eliminaciones mientras esta lista estaba abierta, así que no se hizo nada. Revisa la lista de nuevo.',
+      heldKept: 'Conservados; la sincronización los envía de vuelta.',
+      outboxOpen: 'Ver lo que se enviará…',
+      outboxTitle: 'Lo que envía la sincronización',
+      outboxHint:
+        'Esto es todo lo que recibe el servidor: ids de registros, versiones, tamaños y un texto cifrado que no puede leer. La última columna es el elemento de este equipo, para que compares; nunca se envía. Cada envío vuelve a cifrar con aleatoriedad nueva, así que el cifrado que copies no es el que sale.',
+      outboxNext: (n: number) => `Siguiente lote: ${n}`,
+      outboxNothing: 'No hay nada esperando para enviarse.',
+      outboxRecord: 'Registro',
+      outboxVersion: 'Versión',
+      outboxSize: 'Tamaño',
+      outboxCiphertext: 'Texto cifrado (inicio)',
+      outboxPlain: 'En este equipo (no se envía)',
+      outboxDeletion: 'borrado',
+      outboxCopy: 'Copiar JSON del lote',
+      outboxCopied: 'Copiado',
+      outboxLast: (when: string) => `Último lote aceptado por el servidor, ${when}`,
+      errors: {
+        changed: 'La cuenta o este equipo cambiaron desde la vista previa. Aquí está la nueva.',
+        other_account: 'Confirma primero el vínculo con esta cuenta.',
+        undecided: 'Elige Unir o Conservar ambos para cada pareja.',
+        other_link: 'Un vínculo con otra cuenta no terminó. Cancélalo primero.',
+        busy: 'La cuenta siguió cambiando mientras se subía. Todo lo hecho se conserva: inténtalo de nuevo en un momento.',
+        nothing_to_resume: 'No hay ningún vínculo que continuar.',
+        no_backup: 'Esa copia ya no existe.',
+        keys_not_held: 'Desbloquea primero la sincronización en este equipo.',
+        failed:
+          'El vínculo se detuvo porque no se pudieron leer o escribir los datos de este equipo. El registro tiene los detalles.',
+      },
+    },
+    errors: {
+      denied: 'El inicio de sesión se rechazó en davish.app.',
+      expired: 'El código caducó. Vuelve a iniciar sesión.',
+      signed_out: 'Este equipo se desconectó de davish.app. Vuelve a iniciar sesión.',
+      network: 'No se pudo conectar con davish.app. Revisa la conexión y vuelve a intentarlo.',
+      bad_server: 'davish.app respondió algo inesperado, así que Davish se detuvo.',
+      rate_limited: 'Demasiados intentos. Espera un momento y vuelve a intentarlo.',
+    },
+  },
   settings: {
     general: 'General',
+    keyboard: 'Teclado',
     security: 'Seguridad',
     account: 'Cuenta',
     accountHint: 'Perfil, bloqueo de la app',
@@ -2296,6 +3017,9 @@ const es = {
       'Tu nombre e imagen se quedan en este equipo y se ven en Ajustes y en la pantalla de bloqueo. No se envía nada.',
     about: 'Acerca de Davish',
     license: 'Código abierto con licencia GPL-3.0.',
+    support: 'Apoya a Davish',
+    supportHint: 'Si Davish te resulta útil, puedes apoyarlo en GitHub Sponsors.',
+    supportButton: 'Patrocinar…',
     lockMoved: isMac
       ? 'La contraseña de bloqueo y Touch ID están en Cuenta.'
       : 'La contraseña de bloqueo está en Cuenta.',
@@ -2324,6 +3048,7 @@ const es = {
       ko: '한국어',
       fr: 'Français',
       ar: 'العربية',
+      pt: 'Português (Brasil)',
     },
     langRestart:
       'Davish se reiniciará: los terminales y transferencias en curso se detienen, y los servidores se vuelven a conectar solos.',
@@ -2402,6 +3127,20 @@ const es = {
     wallpaperDimHint: 'Oscurece la imagen para que los iconos y el texto se lean bien.',
     wallpaperHidden: 'El perfil actual oculta la imagen. Activa Imagen de fondo en Rendimiento.',
     menubar: 'Barra de menús',
+    mascotTitle: 'Mascota de carga',
+    mascotHint:
+      'Un personaje en la barra de menús cuyo ánimo sigue la carga de cada lectura. Desactivada, vuelven los anillos.',
+    reorder: 'Arrastra para cambiar el orden',
+    mascotPick: 'Elegir una mascota',
+    mascotOff: 'Desactivada',
+    mascotNames: {
+      cat: 'Gato',
+      chick: 'Pollito',
+      frog: 'Rana',
+      dracula: 'Drácula',
+      owl: 'Búho',
+      penguin: 'Pingüino',
+    },
     menubarStats: 'Lecturas en la barra de menús',
     menubarStatsHint:
       'Pasa el puntero por una lectura para ver sus últimos 15 minutos. GPU y Swap solo aparecen si el servidor los tiene.',
@@ -2442,8 +3181,12 @@ const es = {
     editorIndents: { '2': '2 espacios', '4': '4 espacios', tab: 'Tab' },
     termFont: 'Fuente',
     termFontHint:
-      'Una fuente instalada en este equipo, solo para Terminal. Déjalo vacío para usar la fuente monoespaciada de abajo.',
+      'Una fuente instalada en este equipo, solo para Terminal. Déjalo vacío para usar la fuente monoespaciada de Apariencia.',
     termFontPlaceholder: 'Predeterminada',
+    systemFont: 'Fuente instalada',
+    systemFontHint:
+      'Una fuente instalada en este equipo para texto monoespaciado en Terminal, Editor y Registros. Déjalo vacío para usar la fuente predeterminada del sistema.',
+    systemFontPlaceholder: 'Predeterminada del sistema',
     termCursor: 'Cursor',
     termCursors: { bar: 'Barra', block: 'Bloque', underline: 'Subrayado' },
     termBlink: 'Cursor parpadeante',
@@ -2465,6 +3208,9 @@ const es = {
     gpu: 'Aceleración por GPU',
     gpuHint:
       'Dibuja con WebGL, más rápido con salidas grandes. El fondo del terminal pasa a ser sólido en lugar de cristal esmerilado.',
+    rightClickActs: 'El clic derecho copia o pega',
+    rightClickActsHint:
+      'El clic derecho copia la selección, o pega si no hay nada seleccionado, en lugar de abrir el menú. Mantén Ctrl o Alt para el menú.',
     termSolid: 'Fondo sólido',
     termSolidHint:
       'Dibuja el terminal sobre un color sólido en lugar de cristal esmerilado. Siempre activo con la aceleración por GPU, Rendimiento → Fondos sólidos o un esquema distinto de Davish.',
@@ -2511,6 +3257,12 @@ const es = {
       'Consulta GitHub Releases al abrir la app y cada 6 horas. Es la única conexión a Internet aparte de SSH; no se envía nada sobre ti.',
     version: (v: string) => `Davish ${v}`,
     checkNow: 'Comprobar ahora',
+    gitAvatars: 'Fotos de los autores en Git',
+    gitAvatarsHint:
+      'Carga las fotos de los autores de commits y de tu cuenta de GitHub desde GitHub y Gravatar, que ven el usuario de GitHub o un hash del correo. Desactivado, Git muestra iniciales y Davish no se conecta a ellos.',
+    accountFeatures: 'Sincronizar entre equipos',
+    accountFeaturesHint:
+      'Servidores, ajustes y comandos guardados, con cifrado de extremo a extremo. Desactivado, Davish no contacta con davish.app.',
     lockAfters: { 0: 'Nunca', 5: '5 min', 15: '15 min', 30: '30 min', 60: '1 hora' },
     sudoPrompt: 'Escribir contraseñas de sudo en Davish',
     sudoPromptHint:
@@ -2538,6 +3290,39 @@ const es = {
     minute: 'min',
   },
   monitor: {
+    readme: {
+      open: 'README…',
+      title: (name: string) => `README de ${name}`,
+      intro:
+        'Escrito con lo que Davish lee ahora en el servidor, solo lectura. Lo cierran tus notas de la configuración del servidor. Las tareas de cron muestran solo el programa, nunca sus argumentos.',
+      reading: 'Leyendo el servidor…',
+      again: 'Leer de nuevo',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      copyFailed: 'No se pudo copiar',
+      save: 'Guardar…',
+      saveTitle: 'Guardar el README',
+      saved: (path: string) => `Guardado en ${path}`,
+      words: {
+        generated: (date: string) => `Escrito por Davish el ${date}`,
+        system: 'Sistema',
+        websites: 'Sitios web',
+        services: 'Servicios',
+        containers: 'Contenedores',
+        ports: 'Puertos en escucha',
+        cron: 'Tareas programadas',
+        notes: 'Notas',
+        notesEmpty: 'Aún no hay notas: añádelas en la configuración del servidor.',
+        none: 'Ninguno.',
+        unreadable: (why: string) => `No se pudo leer: ${why}`,
+        https: (until: string) => `HTTPS, certificado hasta ${until}`,
+        httpsNoDate: 'HTTPS',
+        httpOnly: 'Solo HTTP',
+        disabled: 'desactivado',
+        publicPort: 'abierto a Internet',
+        threads: (n: number) => `${n} hilos`,
+      },
+    },
     sections: 'Secciones de Monitor',
     overview: 'Resumen',
     processes: 'Procesos',
@@ -2791,6 +3576,9 @@ const es = {
     refreshLog: 'Actualizar el registro',
   },
   docker: {
+    runtime: {
+      label: 'Motor de contenedores',
+    },
     justNow: 'justo ahora',
     ago: (n: number, unit: AgoUnit, about: boolean) =>
       `hace ${about ? 'unos ' : ''}${n} ${n === 1 ? AGO_UNITS[unit][0] : AGO_UNITS[unit][1]}`,
@@ -3008,6 +3796,7 @@ const es = {
     } as Record<string, string>,
     cpu: 'CPU',
     memory: 'Memoria',
+    publish: (port: number) => `Publicar :${port} en un dominio con HTTPS…`,
     ports: 'Puertos',
     mounts: 'Montajes',
     error: 'Error de Docker',
@@ -3050,6 +3839,81 @@ const es = {
     logLoading: 'Leyendo el registro…',
     refreshLog: 'Actualizar el registro',
     stderr: 'stderr',
+  },
+  ollama: {
+    title: 'Ollama',
+    offline: 'Conecta el servidor para gestionar sus modelos de Ollama.',
+    finding: 'Buscando Ollama en el servidor…',
+    instances: 'Instancias',
+    findAgain: 'Buscar de nuevo',
+    add: 'Añadir instancia…',
+    addTitle: 'Añadir una instancia de Ollama',
+    addHint:
+      'Donde el servidor llega a Ollama: 127.0.0.1 para una en el propio servidor o un puerto que publica un contenedor, o la dirección de otra máquina de su red.',
+    host: 'Host',
+    port: 'Puerto',
+    addButton: 'Añadir',
+    testing: 'Comprobando…',
+    added: (v: string) => `Ollama ${v} responde ahí.`,
+    remove: 'Quitar de la lista',
+    source: { container: 'contenedor', host: 'en el servidor', manual: 'añadida a mano' },
+    none: 'No se encontró Ollama en este servidor.',
+    noneHint:
+      'Davish buscó contenedores de una imagen ollama y un proceso ollama. Si el tuyo escucha en otro sitio, añádelo por su puerto.',
+    dockerPassword:
+      'Docker necesita sudo en este servidor, así que no se buscó en los contenedores.',
+    dockerError: 'Docker no respondió, así que no se buscó en los contenedores.',
+    dockerSudo: 'Buscar en los contenedores con sudo…',
+    dockerDenied:
+      'Este usuario SSH no puede usar Docker, así que no se buscó en los contenedores. Añade un contenedor por el puerto que publica.',
+    tabs: { models: 'Modelos', playground: 'Playground' },
+    loading: 'Leyendo modelos…',
+    count: (n: number, size: string) => `${n} ${n === 1 ? 'modelo' : 'modelos'} · ${size}`,
+    cols: {
+      name: 'Nombre',
+      size: 'Tamaño',
+      params: 'Parámetros',
+      quant: 'Cuantización',
+      modified: 'Modificado',
+      loaded: 'En memoria',
+    },
+    noModels: 'Aún no hay modelos.',
+    noModelsHint: 'Descarga uno por su nombre de ollama.com/library, como llama3.2:3b.',
+    pull: 'Descargar modelo…',
+    pullTitle: 'Descargar un modelo',
+    pullName: 'Nombre del modelo',
+    pullHint:
+      'El nombre tal como lo escribe ollama.com/library. La descarga se hace en el servidor y sigue aunque cierres esta ventana.',
+    pullButton: 'Descargar',
+    cancelPull: 'Detener la descarga',
+    pullAgain: 'Descargar de nuevo',
+    dismiss: 'Descartar',
+    starting: 'Empezando…',
+    pulled: (m: string) => `${m} está listo.`,
+    update: 'Actualizar',
+    updateTitle: (m: string) => `¿Actualizar ${m}?`,
+    updateBody:
+      'Descarga la versión más reciente de este modelo desde ollama.com y sustituye la instalada; después Ollama borra los archivos antiguos. La petición, enviada desde el servidor:',
+    delete: 'Eliminar',
+    deleteTitle: (m: string) => `¿Eliminar ${m}?`,
+    deleteBody:
+      'Elimina el modelo y sus archivos de este Ollama. Descárgalo de nuevo para recuperarlo. La petición, enviada desde el servidor:',
+    deleted: (m: string) => `${m} eliminado.`,
+    model: 'Modelo',
+    newChat: 'Nuevo chat',
+    send: 'Enviar',
+    stop: 'Detener',
+    placeholder: 'Mensaje… (Enter envía, Mayús+Enter empieza una línea nueva)',
+    loadingModel: 'Cargando el modelo…',
+    stopped: 'Detenido',
+    thinking: 'Razonamiento',
+    tokensPerSecond: (n: string) => `${n} tokens/s`,
+    you: 'Tú',
+    chatEmpty: 'Pregúntale algo al modelo. No se guarda nada; Nuevo chat empieza de cero.',
+    noModelsChat: 'Descarga primero un modelo, en Modelos.',
+    helpLink: '¿Cómo llega Davish a Ollama?',
+    helpBody:
+      'Por tu conexión SSH: Davish abre un canal al puerto de la instancia tal como lo ve el servidor, como hace un túnel, pero sin puerto en este ordenador. No se instala nada en el servidor y aquí no escucha nada. Buscar solo lee: los procesos, la unidad systemd ollama y docker inspect. Las descargas y eliminaciones van al Registro de comandos como el comando curl que hace lo mismo desde el servidor.',
   },
   database: {
     title: 'Bases de datos',
@@ -3103,6 +3967,54 @@ const es = {
     noDumpsMongo:
       'Todavía no hay volcados en ~/db-backups: escribe la ruta de un archivo .archive.gz.',
     find: 'Detectar',
+    layout: {
+      filter: 'Filtrar tablas',
+      pick: 'Elige una base de datos a la izquierda.',
+      more: 'Más acciones',
+      missing: 'No instalado',
+      root: 'Requiere root',
+      failed: 'No se pudo leer',
+    },
+    export: {
+      button: 'Exportar…',
+      title: (t: string) => `Exportar ${t}`,
+      format: 'Formato',
+      formats: {
+        csv: { label: 'CSV', hint: 'Con fila de encabezado, para Excel, Numbers o Google Sheets.' },
+        json: { label: 'JSON', hint: 'Un array de objetos, uno por fila.' },
+        xml: { label: 'XML', hint: 'Un <row> por fila y un <column> por valor.' },
+        sql: { label: 'SQL INSERT', hint: 'Sentencias que cargan las filas en el mismo motor.' },
+      },
+      note: 'Davish lee la tabla entera en el orden mostrado (con el filtro, en SQLite), solo lectura, de 1.000 en 1.000 filas, y la guarda en este equipo. Se detiene en 1.000.000 de filas o 500 MB. Las filas que cambien mientras tanto pueden faltar o repetirse.',
+      noteServer:
+        'Davish lee la tabla entera en el orden mostrado (con el filtro, en SQLite), solo lectura, de 1.000 en 1.000 filas, y la escribe en un archivo nuevo en el servidor. Se detiene en 1.000.000 de filas o 500 MB. Las filas que cambien mientras tanto pueden faltar o repetirse.',
+      private: 'El archivo guarda los datos de la tabla tal cual, sin cifrar.',
+      save: 'Exportar…',
+      saveTitle: 'Guardar la exportación',
+      running: (n: number) => `${n.toLocaleString()} filas escritas…`,
+      stop: 'Detener',
+      done: (n: number, path: string) => `Se exportaron ${n.toLocaleString()} filas a ${path}.`,
+      capped: 'Se detuvo en el límite, así que el archivo solo tiene las primeras filas.',
+      canceled: 'La exportación se detuvo; no se escribió ningún archivo.',
+      where: 'Guardar en',
+      here: 'Este equipo',
+      server: 'El servidor',
+      serverPath: 'Archivo en el servidor',
+      serverPrivate:
+        'El archivo contiene los datos de la tabla tal cual, sin cifrar, y solo tu usuario SSH puede leerlo. Davish nunca reemplaza un archivo que ya existe.',
+      savedServer: (n: number, size: string) =>
+        `${n.toLocaleString()} filas guardadas (${size}) en el servidor:`,
+      showFiles: 'Mostrar en Archivos',
+      openEditor: 'Abrir en el Editor',
+      saveServer: 'Exportar',
+      finished: 'Exportación terminada',
+      saved: (n: number, size: string) =>
+        `${n.toLocaleString()} filas guardadas (${size}) en este equipo:`,
+      view: 'Ver archivo',
+      close: 'Cerrar',
+      back: 'Atrás',
+      truncated: (size: string) => `Se muestra el inicio del archivo; en total ocupa ${size}.`,
+    },
     mongo: {
       needsAuth:
         'Este MongoDB tiene la autenticación activada. Inicia sesión con un usuario de MongoDB (no tu acceso SSH) para ver sus bases de datos.',
@@ -3152,6 +4064,22 @@ const es = {
       noSqlite3:
         'El servidor no tiene sqlite3, así que aún no se pueden abrir archivos SQLite. Instálalo primero:',
     },
+    plan: {
+      replaced: 'Se reemplazan (se borran y se vuelven a escribir desde el volcado):',
+      clash:
+        'Ya están en la base de datos: la restauración se detiene en la primera de estas, después de cargar lo que va antes en el volcado:',
+      added: 'Se añaden:',
+      kept: 'No están en el volcado, se quedan como están:',
+      none: 'El volcado no nombra ninguna tabla de esta base de datos.',
+      unknown: (why: string) => `Davish no pudo saber qué tablas cambia esta restauración: ${why}`,
+    },
+    tables: {
+      adminNote: (client: string) =>
+        `Davish las lee como lista las bases de datos: como tú, o con ${client} cuando solo así se puede entrar. No se cambia nada.`,
+      none: 'No hay tablas.',
+      view: 'vista',
+      rows: (n: number) => `unas ${n.toLocaleString()} filas`,
+    },
     sqlite: {
       title: 'SQLite',
       add: 'Añadir archivo…',
@@ -3170,8 +4098,6 @@ const es = {
       noBackups: 'Todavía no hay copias en ~/db-backups. Haz primero una copia de seguridad.',
       toTerminal: 'Escribir en Terminal',
       remove: 'Quitar de la lista',
-      view: 'Ver filas',
-      back: 'Volver',
       prev: '100 filas anteriores',
       next: '100 filas siguientes',
       range: (a: number, b: number, n: number) =>
@@ -3258,6 +4184,10 @@ const es = {
     uninstall: 'Eliminarlo todo…',
   },
   snippets: {
+    multilineTitle: 'Este comando tiene más de una línea',
+    multilineBody:
+      'Un shell sin bracketed paste (sh, dash, un bash antiguo) ejecuta cada línea en cuanto lee el salto de línea, así que estas líneas pueden ejecutarse sin que pulses Enter. Esto es lo que se escribirá:',
+    multilineInsert: 'Escribirlo',
     search: 'Buscar comandos guardados',
     add: 'Nuevo comando',
     empty: 'Todavía no hay comandos guardados',
@@ -3292,7 +4222,9 @@ const es = {
     keepTitle: 'Guardar como comando',
     pickPlaceholder: 'Busca por nombre, comando o etiqueta',
     pickEmpty: (keys: string) =>
-      `Aún no hay comandos guardados. Selecciona un comando en la Terminal y pulsa ${keys} para guardarlo.`,
+      keys
+        ? `Aún no hay comandos guardados. Selecciona un comando en la Terminal y pulsa ${keys} para guardarlo.`
+        : 'Aún no hay comandos guardados. Selecciona un comando en la Terminal y elige Terminal → Guardar selección.',
     pickHint: (copy: string) =>
       `↑↓ elegir · Enter lo escribe en el prompt, sin ejecutarlo · ${copy} copia · Esc cierra`,
     fillTitle: (name: string) => `Completa “${name}”`,
@@ -3351,6 +4283,7 @@ const es = {
       files: 'Archivos',
       editor: 'Editor',
       shortcut: 'Acceso directo',
+      ollama: 'Ollama',
     } as Record<string, string>,
   },
   cron: {
@@ -3468,13 +4401,20 @@ const es = {
     offline: 'Servidor no conectado',
     offlineHint: 'Conecta el servidor para gestionar nginx.',
     container: {
-      title: (n: number) =>
-        n === 1
-          ? 'Nginx se ejecuta en un contenedor Docker'
-          : 'Nginx se ejecuta en contenedores Docker',
-      body: 'La app Nginx gestiona un nginx instalado en el propio servidor, y este servidor no tiene ninguno. Instalarlo podría arrancar un segundo nginx que compita con Docker por los puertos 80 y 443. Gestiona este nginx en la app Docker.',
+      section: (n: number) => (n === 1 ? 'Contenedor' : 'Contenedores'),
       open: 'Abrir en Docker',
       installAnyway: 'Instalar nginx en el servidor de todos modos',
+      onServer: 'En el servidor:',
+      showFile: 'Ver archivo',
+      readOnly: (c: string) => `Solo lectura, del contenedor ${c}.`,
+      notes: {
+        inside:
+          'Este archivo solo existe dentro del contenedor, así que un cambio se perdería al recrear el contenedor. Se muestra en solo lectura; para cambiarlo, móntalo desde el servidor.',
+        fileMount:
+          'Este archivo está montado por separado desde el servidor. El Editor lo guarda como un archivo nuevo, que el contenedor solo ve después de reiniciarse: reinícialo en Docker después de guardar.',
+        managed:
+          'nginx-proxy-manager escribe este archivo a partir de su propia configuración y sobrescribe los cambios. Cambia el host en su interfaz web.',
+      },
     },
     noMatch: 'Ningún sitio coincide.',
     noSelection: 'Elige un sitio para ver sus detalles',
@@ -3545,6 +4485,31 @@ const es = {
       testFailed: 'nginx -t ha fallado, así que se ha repuesto el archivo anterior. nginx dijo:',
       done: (n: string) => `${n} cambiado y nginx recargado.`,
     },
+    renew: {
+      title: 'Renovación automática de HTTPS',
+      on: 'Activada',
+      off: 'Desactivada',
+      unknown: 'No se sabe',
+      timer: (unit: string) =>
+        `Los certificados de Let’s Encrypt se renuevan solos: el temporizador ${unit} ejecuta certbot renew dos veces al día y certbot renueva lo que vence.`,
+      next: (when: string) => `Próxima ejecución: ${when}`,
+      cron: (file: string) =>
+        `Los certificados de Let’s Encrypt se renuevan solos: ${file} ejecuta certbot renew.`,
+      offBody:
+        'Aquí nada renueva los certificados de Let’s Encrypt: caducan a los 90 días si no se ejecuta certbot renew.',
+      rootCrontab:
+        'Davish lee esto sin root, así que no ve una línea en el crontab propio de root. Prueba la renovación para estar seguro.',
+      unknownBody:
+        'Este servidor no tiene systemd ni /etc/cron.d, así que Davish no puede saber ni configurar la renovación. Añade certbot renew al cron que use el servidor.',
+      enableTimer: 'Activa el temporizador que instaló certbot, en Terminal:',
+      enableCron:
+        'Escribe un archivo de cron que ejecuta certbot renew dos veces al día, en Terminal. Nunca se reemplaza un archivo que ya exista:',
+      dryRunHint:
+        'Probar la renovación consulta el servidor de pruebas de Let’s Encrypt, en Terminal; ningún certificado cambia.',
+      dryRun: 'Probar renovación',
+      enable: 'Activar renovación automática',
+      close: 'Cerrar',
+    },
     ssl: {
       open: 'Activar HTTPS…',
       title: 'Activar HTTPS',
@@ -3573,6 +4538,7 @@ const es = {
       },
       upstream: 'Proxy hacia',
       upstreamHint: 'host:puerto o una URL, p. ej. 127.0.0.1:3000',
+      https: 'Activar HTTPS cuando el sitio esté listo (Let’s Encrypt)',
       websocket: 'Pasar las conexiones WebSocket',
       root: 'Carpeta',
       rootHint: 'Se crea si no existe.',
@@ -3682,6 +4648,8 @@ const es = {
     INTERNAL: 'Algo ha ido mal.',
     CONN_HOSTKEY_CHANGED:
       'La clave de host del servidor ha cambiado. Se ha rechazado la conexión para protegerte.',
+    CONN_HOSTKEY_OPENSSH:
+      'Tu known_hosts de OpenSSH rechaza la clave de este servidor: guarda otra clave para el host o marca esta como @revoked. El registro indica la línea. Si el servidor se reinstaló, elimina la entrada antigua con ssh-keygen -R y vuelve a conectar.',
     CONN_AUTH_FAILED: 'Error de autenticación. Comprueba el usuario, la clave o la contraseña.',
     CONN_HOSTKEY_UNKNOWN:
       'Nunca te has conectado a este servidor. Comprueba y acepta su clave de host.',
@@ -3700,10 +4668,19 @@ const es = {
       'No se pudo llegar al contenedor. Comprueba que Docker (o sbx) está instalado y en marcha y que el contenedor está iniciado.',
     SFTP_UNAVAILABLE:
       'El servidor está conectado pero no inició SFTP, que Davish usa para leer y escribir archivos. Activa SFTP en su servidor SSH (en un NAS QNAP: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
+    SFTP_ONLY: 'Solo SFTP: Davish no ejecuta comandos en este servidor.',
+    SFTP_DIR_NONEMPTY:
+      'Solo SFTP: no se puede borrar una carpeta que no está vacía. Borra primero lo que hay dentro.',
+    RDP_UNSUPPORTED: 'Este equipo aún no abre el Escritorio remoto.',
+    RDP_CLIENT_MISSING: 'No está Conexión a Escritorio remoto (mstsc) ni FreeRDP (xfreerdp).',
+    RDP_PASSWORD_NEEDED:
+      'En Linux, guarda una contraseña para este servidor. Si no, FreeRDP espera una respuesta que Davish no puede dar.',
     CONN_AGENT_SIGN_TIMEOUT:
       'El agente SSH no firmó el inicio de sesión a tiempo. Si te pide confirmar el uso de la clave (Bitwarden muestra "Confirm SSH key usage"), busca su ventana, apruébalo y vuelve a conectar.',
     CONN_AGENT_SIGN_FAILED:
       'El agente SSH no firmó el inicio de sesión: lo rechazó, o cerró la conexión mientras esperaba que confirmaras la clave. Busca su aviso de confirmación (si no aparece, puede que el agente no reconozca a Davish), revisa el registro del propio agente y vuelve a conectar.',
+    CONN_LOGIN_CHECK_TIMEOUT:
+      'El servidor pidió que terminaras de iniciar sesión en un enlace, y no se completó en 5 minutos. Vuelve a conectar y termina en el navegador.',
     CONN_PROXY_UNCONFIRMED: 'El comando proxy aún no se ha confirmado.',
     TERM_CLOSED: 'La sesión de terminal está cerrada.',
     FS_PERMISSION_DENIED: 'Permiso denegado.',
@@ -3711,8 +4688,12 @@ const es = {
     FS_TOO_LARGE: 'El archivo es demasiado grande para abrirlo directamente. Descárgalo.',
     FS_STALE: 'El archivo o la carpeta ha cambiado desde que confirmaste. Inténtalo de nuevo.',
     FS_CHANGED: 'El archivo ha cambiado en el servidor desde que lo abriste.',
+    FS_REPLACED:
+      'Alguien reemplazó el archivo mientras Davish lo colocaba, así que puede que no contenga lo que enviaste. Comprueba quién más puede modificar esta carpeta.',
     FS_PROTECTED:
       'Davish no hace esto como root: la ruta es una parte vital del sistema, o pasa por un enlace o carpeta que otro usuario posee o puede escribir, y podría enviar a root a otro sitio. Si estás seguro, usa sudoedit o sudo en la Terminal.',
+    FS_SHARED_FOLDER:
+      'Otros usuarios pueden renombrar cosas en esta carpeta o en el camino hacia ella, así que Davish no crea una carpeta allí: podrían desviar lo que escribe a otro lugar. Sube o copia los archivos uno por uno, o a una carpeta que solo tú puedas modificar.',
     CMD_NEEDS_ROOT: 'Este comando necesita root.',
     CMD_MISSING: 'Al servidor le falta un programa que esta acción necesita (por ejemplo zip).',
     CMD_TOO_OLD:
@@ -3720,6 +4701,12 @@ const es = {
     CMD_FAILED: 'El comando ha fallado en el servidor.',
     CMD_TIMEOUT:
       'El servidor no respondió a tiempo, así que Davish dejó de esperar. Reinténtalo, o abre Terminal para ver si el comando se cuelga (por ejemplo, Docker no responde).',
+    OLLAMA_NO_FORWARDING:
+      'El SSH de este servidor no permite el reenvío de puertos (AllowTcpForwarding), que la app Ollama necesita.',
+    OLLAMA_UNREACHABLE:
+      'Nada responde en esa dirección del servidor. ¿Ollama está en marcha allí, en ese puerto?',
+    OLLAMA_NOT_OLLAMA: 'Algo responde en esa dirección, pero no es Ollama.',
+    OLLAMA_FAILED: 'Ollama lo rechazó.',
     DOCKER_DOWN: 'Docker no está en marcha en el servidor (dockerd no responde).',
     INVALID_INPUT: 'El valor introducido no es válido.',
     NOT_FOUND: 'No encontrado.',
@@ -3741,6 +4728,8 @@ const es = {
     UPDATE_UNAVAILABLE: 'No se pudo buscar actualizaciones (GitHub no respondió).',
     UPDATE_UNSIGNED:
       'Esta versión no está firmada para la actualización automática. Descárgala desde la página de la versión.',
+    UPDATE_VERSION_MISMATCH:
+      'El archivo de esta versión corresponde a otra versión, así que Davish no lo instaló.',
     UPDATE_BAD_SIGNATURE:
       'La descarga no coincide con su firma, así que no se ha instalado. Descárgala desde la página de la versión.',
     UPDATE_NO_WRITE:
@@ -3763,6 +4752,18 @@ const es = {
       'Tras el cambio la clave no pudo entrar, así que Davish lo deshizo. Si el acceso con contraseña sigue desactivado, elimina /etc/ssh/sshd_config.d/00-davish-no-password.conf y recarga sshd.',
     INVENTORY_YAML_UNSUPPORTED:
       'Este inventario es YAML (o JSON). Por ahora Davish solo lee inventarios INI.',
+    IMPORT_CONFIG_ENCRYPTED:
+      'Tabby cifra esta configuración con su bóveda. Desactiva el cifrado de la configuración en los ajustes de la bóveda de Tabby para importarla.',
+    IMPORT_CONFIG_OLD:
+      'Esta configuración de Tabby es de una versión antigua. Ábrela una vez en un Tabby actual y luego impórtala.',
+    IMPORT_FORMAT_UNKNOWN: 'Davish no puede importar este archivo aquí.',
+    IMPORT_PASSPHRASE_NEEDED: 'Esta exportación está cifrada: escribe su frase de contraseña.',
+    IMPORT_PASSPHRASE_WRONG: 'Frase de contraseña incorrecta, o el archivo está dañado.',
+    IMPORT_PASSWORDS_NOT_SAVED:
+      'Se añadieron los servidores, pero sus contraseñas no se pudieron guardar en el llavero: Davish las pedirá al conectar.',
+    IMPORT_FILE_NEWER:
+      'Este archivo viene de una versión más reciente de Davish. Actualiza Davish para abrirlo.',
+    EXPORT_PASSPHRASE_WEAK: 'La frase de contraseña debe tener al menos 8 caracteres.',
     INVENTORY_SCRIPT_UNSUPPORTED:
       'Este inventario es un script. Davish no lo ejecuta; elige un archivo de inventario INI.',
     UPDATE_DOWNLOAD_FAILED:

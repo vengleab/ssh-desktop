@@ -20,7 +20,7 @@ Nothing to install on the server.
 **English** · [العربية](README.Ar-SA.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-CN.md) · **[davish.app](https://davish.app)**
 
 <p align="center">
-  <img src="assets/demo.gif" alt="davish demo: a file's action ring, Terminal, Docker, ports, login security and the git graph over SSH" width="800">
+  <img src="assets/demo.webp" alt="Davish demo: switching between servers, the action ring in Files, a picture and a video in the Viewer, the Terminal prompt with its git branch, the Git history, a database table exported to the server and opened in Editor, a site on the server in Browser, Docker, and desktop widgets, all over SSH" width="800">
 </p>
 
 </div>
@@ -34,8 +34,9 @@ Nothing to install on the server.
 - **Locks when you step away.** A lock password of its own, Touch ID on macOS; it locks when the machine wakes, after idle time or with `⌘L`. Sessions keep running behind the lock, but nothing reaches a server until you unlock.
 - **Many servers, one desktop.** Each server is a workspace (`⌘1`…`⌘9`) that remembers its own windows. Copy files between servers by dragging them. Give a server a tag (`prod`, `staging`…) and a group, so a red `prod` stays on screen and servers sit in folders.
 - **Updates itself.** A new version shows its changes with Update, Later and Skip this version; Davish downloads it, checks its signature and restarts into it. No reinstalling.
-- **English, Vietnamese, Simplified Chinese, Spanish, German, Korean or French.** Pick the language in Settings; the first time, Davish follows your system's. Arabic is also available as a preview, with a right-to-left layout and English fallback for untranslated text. Spanish corrections are welcome in [#124](https://github.com/2hjaito/davish/issues/124).
+- **English, Vietnamese, Simplified Chinese, Spanish, German, Korean or French.** Pick the language in Settings; the first time, Davish follows your system's. Arabic is also available as a preview, with a right-to-left layout and English fallback for untranslated text. Brazilian Portuguese is a preview too: it was translated by an AI and has not been reviewed by a professional translator. Spanish corrections are welcome in [#124](https://github.com/2hjaito/davish/issues/124).
 - **Your `~/.ssh/config` works, and so does your Ansible inventory.** Import their hosts in one go, keys, `ProxyJump` and `ProxyCommand` included, a whole Ansible group at a time; Davish only reads the files. Servers behind a bastion connect through it, each hop with its own host key check, and the whole chain reconnects on its own.
+- **Take your setup with you.** Export your servers, groups and tags to one file sealed with a passphrase and import it on another computer, no account and no server in between. Import shows exactly what it will add, update or remove before it changes anything; passwords and private keys never go in the file.
 
 ## Features
 
@@ -45,6 +46,9 @@ Nothing to install on the server.
 - [Saved commands](FEATURES.md#saved-commands): your frequent commands, typed into Terminal in one click, or type `;` at the prompt to pick one
 - [Command log](FEATURES.md#command-log): every command Davish ran, exported as a script that runs the changes again over ssh
 - [Files](FEATURES.md#files): Finder-style SFTP, drag and drop, copy between servers, search names and contents on the server, hold a file for a ring of actions
+- [SFTP-only servers](FEATURES.md#sftp-only): a hosting account that allows only SFTP connects the same way, and opens Files with no shell
+- [Remote Desktop](FEATURES.md#remote-desktop): an RDP server opens the computer's own client, with the password kept in the keychain
+- [Containers and Docker sandboxes](FEATURES.md#containers-and-docker-sandboxes): open a running container, a `docker sandbox` or an `sbx` sandbox as a server, over `docker exec`, no SSH needed
 - [Editor](FEATURES.md#editor): CodeMirror with atomic saves, backups and options
 - [Logs](FEATURES.md#logs): journal, files and containers, live, and search their whole history on the server
 - [Monitor](FEATURES.md#monitor): CPU, memory, disks, network, GPUs (NVIDIA, AMD, Intel), processes, on Linux and Windows servers, and this computer's own until a server is connected
@@ -58,6 +62,7 @@ Nothing to install on the server.
 - [Nginx](FEATURES.md#nginx): sites, `nginx -t` before reload, TLS expiry
 - [Packages](FEATURES.md#packages): updates with security fixes first, runtimes; one-click install command when Docker, nginx, git or a database is missing
 - [Database](FEATURES.md#database): MariaDB/MySQL, PostgreSQL, MongoDB and SQLite; find, create, dump and restore, read SQLite tables, MongoDB login kept in the keychain
+- [Ollama](FEATURES.md#ollama): find Ollama in containers and on the server, list, pull, update and delete models, and a playground to chat with one
 - [Git](FEATURES.md#git): status, diffs, commit graph, fetch and pull
 - [Shortcuts](FEATURES.md#desktop-shortcuts): drag `deploy.sh` onto the desktop, double-click to run, with a stop button
 
@@ -68,8 +73,8 @@ Nothing to install on the server.
 - [Disk](FEATURES.md#disk): where the space goes as a tree, what could not be measured and why, delete and clean up
 - [Security](FEATURES.md#security): failed logins per hour and by address, users targeted, open sessions, ufw, fail2ban
 - [SSH keys](FEATURES.md#ssh-keys): authorized_keys, deploy keys, your own keys
-- [~/.ssh/config, Ansible and ProxyJump](FEATURES.md#sshconfig-ansible-and-proxyjump): import hosts from ssh config or an INI inventory, connect through a bastion
-- [Containers and Docker sandboxes](FEATURES.md#containers-and-docker-sandboxes): open a running container, a `docker sandbox` or an `sbx` sandbox as a server, over `docker exec`, no SSH needed
+- [~/.ssh/config, Ansible and ProxyJump](FEATURES.md#sshconfig-ansible-and-proxyjump): import hosts from ssh config, an INI inventory, PuTTY, Tabby, Voltius or FinalShell, connect through a bastion
+- [Export and import your setup](FEATURES.md#export-and-import-your-setup): servers, groups and tags in one encrypted `.davish` file, with a preview before anything changes
 
 **The desktop**
 
@@ -78,7 +83,7 @@ Nothing to install on the server.
 - [App lock](FEATURES.md#app-lock): Touch ID or a password, locks on wake
 - [Updates](FEATURES.md#updates): one click to a new version, signature checked
 - [Light and dark](FEATURES.md#light-and-dark): follows your system, or pick one
-- [Language](FEATURES.md#language): English, Vietnamese, Simplified Chinese, Spanish, German, Korean, French or Arabic (preview)
+- [Language](FEATURES.md#language): English, Vietnamese, Simplified Chinese, Spanish, German, Korean, French, Brazilian Portuguese (preview) or Arabic (preview)
 
 <table>
   <tr>
@@ -106,17 +111,22 @@ sudo apt install ./Davish-…-linux-amd64.deb   # Debian, Ubuntu (download the .
 ```
 
 - **macOS 12 or later.** Open `Davish-…-macos-universal.pkg` to install into Applications. The app is not signed yet, so macOS blocks it the first time: click **Done**, open **System Settings → Privacy & Security** and click **Open Anyway** next to the line about Davish (again for `Davish.app` if it is blocked). Or run `xattr -dr com.apple.quarantine` on the file.
-- **Windows 10 or later.** Run `Davish-…-windows-amd64-setup.exe`; it installs the WebView2 runtime if it is missing. Windows SmartScreen may warn about an unknown publisher: choose **More info** → **Run anyway**.
+- **Windows 10 or later.** Run `Davish-…-windows-amd64-setup.exe`, or `Davish-…-windows-arm64-setup.exe` on an ARM PC (Snapdragon); it installs Davish for you only, in `%LOCALAPPDATA%\Programs\Davish`, with no admin rights, so it can update itself, and installs the WebView2 runtime if it is missing. Windows SmartScreen may warn about an unknown publisher: choose **More info** → **Run anyway**.
 - **Debian, Ubuntu and relatives (amd64).** `sudo apt install ./Davish-…-linux-amd64.deb` installs Davish and the GTK 3 and WebKitGTK 4.1 it needs, and adds it to the application menu. A `.deb` is owned by apt, so Davish cannot replace itself there: install the next one the same way.
 - **Any other Linux** with GTK 3 and WebKitGTK 4.1 (the `.tar.gz`). The window is drawn on the GPU, WebKitGTK's own default, except on the proprietary NVIDIA driver, where it stays off until it has been tested: start Davish with `DAVISH_WEBVIEW_GPU=always` to try it (Davish then sets `WEBKIT_DISABLE_DMABUF_RENDERER=1`, the usual fix for a blank window there, unless you set it yourself) and tell us how it went in [#185](https://github.com/2hjaito/davish/issues/185). If the window stays blank or flickers on any machine, start it with `DAVISH_WEBVIEW_GPU=never`; the app log (`~/.cache/davish/logs`) has a `linux webview gpu` line saying what was chosen and why.
+- **Without installing.** The `.zip` (macOS, Windows) and `.tar.gz` (Linux) run from wherever you unpack them, a USB stick included. Your servers and settings are still kept in your user folder (`~/.config/davish`, `~/Library/Application Support/davish` or `%AppData%\davish`), not next to the app.
 
 ### What the server needs
 
 | Feature | Requirement |
 |---|---|
 | Everything | OpenSSH server with the SFTP subsystem |
+| SFTP only | the SFTP subsystem, and no shell (`ForceCommand internal-sftp` is enough) |
+| Remote Desktop | a Windows host with Remote Desktop turned on; Davish opens `mstsc` or FreeRDP on this computer |
+| Container | `docker` (or `sbx`) on this computer and a running container with `/bin/sh`; no SSH server |
 | Services, Logs (journal) | systemd; to read system logs, a user in the `adm` or `systemd-journal` group |
 | Docker | the `docker` CLI; a user in the `docker` group (Davish offers the install command when it is missing) |
+| Ollama | SSH port forwarding allowed (`AllowTcpForwarding`, the default) |
 | Cron | `crontab` |
 | Nginx | nginx with `sites-available` / `sites-enabled` or `conf.d` |
 
@@ -140,7 +150,7 @@ On Windows and Linux, use `Ctrl` instead of `⌘`. Inside a terminal, `Ctrl` sho
 
 ## Build from source
 
-Requirements: Go 1.27+, Node.js LTS, [Wails](https://wails.io) v2.17 (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0`, then `wails doctor`), golangci-lint v2, and Docker for the integration tests. On Linux also `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` (build with `-tags webkit2_41`).
+Requirements: Go 1.27+, Node.js LTS, [Wails](https://wails.io) v2.17 (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2`, then `wails doctor`), golangci-lint v2, and Docker for the integration tests. On Linux also `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` (build with `-tags webkit2_41`).
 
 ```bash
 make frontend-install   # first time only
@@ -172,6 +182,10 @@ The integration tests only ever talk to the containers in `test/sshd/`, never to
 
 See [CHANGELOG.md](CHANGELOG.md).
 
+## Support Davish
+
+Davish is free and open source. If it helps you, you can support its work on [GitHub Sponsors](https://github.com/sponsors/2hjaito), or star the repo and tell a friend.
+
 ## License
 
 Davish is free software under the [GNU General Public License v3.0](LICENSE). Contributions need the [Contributor License Agreement](CLA.md); see [CONTRIBUTING.md](CONTRIBUTING.md). The Davish name and logo are not covered by the license: see [TRADEMARKS.md](TRADEMARKS.md).
@@ -179,6 +193,8 @@ Davish is free software under the [GNU General Public License v3.0](LICENSE). Co
 ## Code signing and privacy
 
 The Windows and macOS builds are not code-signed yet, so the system warns the first time you open them (see [Install](#install)). Releases are built only by GitHub Actions from this repository, and the in-app updater checks a signed checksum list before installing. Davish sends no telemetry: [CODE_SIGNING.md](CODE_SIGNING.md).
+
+Without an account, Davish talks only to your servers and to GitHub to check for updates. The optional davish.app account and sync (beta) encrypt everything on your computer before it leaves, so the server cannot read it: what leaves your computer in each case, and what the server can and cannot do, is in [docs/account-and-sync.md](docs/account-and-sync.md).
 
 If davish saves you time, a ⭐ on GitHub helps a lot!
 

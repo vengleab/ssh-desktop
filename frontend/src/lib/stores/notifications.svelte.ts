@@ -80,7 +80,11 @@ export function describe(
           p.value < 0
             ? t.notifications.certExpired(serverName)
             : t.notifications.certExpiring(serverName),
-        body: t.notifications.certBody(target, p.value),
+        // A Let's Encrypt certificate this close to expiry should have
+        // renewed already: say where to look.
+        body: target.startsWith('/etc/letsencrypt/')
+          ? `${t.notifications.certBody(target, p.value)} ${t.notifications.certRenewHint}`
+          : t.notifications.certBody(target, p.value),
       }
     case 'security-updates':
       return {
@@ -148,6 +152,14 @@ class Notifications {
   dismiss(id: string) {
     this.list = this.list.filter((n) => n.id !== id)
     this.hideBanner(id)
+  }
+
+  /** Empties the list and the banners at once (#440). Nothing on a server changes. */
+  clear() {
+    for (const timer of this.#timers.values()) clearTimeout(timer)
+    this.#timers.clear()
+    this.list = []
+    this.bannerIds = []
   }
 
   /** Takes the banner away; the notification stays in the list. */

@@ -6,6 +6,18 @@ import { hasRuntime } from './runtime'
 export type AuthMethod = 'agent' | 'key' | 'password'
 /** How a container server is reached: docker exec, docker sandbox exec or sbx exec. */
 export type ContainerKind = 'docker' | 'sandbox' | 'sbx'
+
+/**
+ * How Davish uses the connection. Missing and "ssh" are a full login;
+ * "container" is a container reached with its runtime's exec command.
+ */
+export type ServerProtocol = 'ssh' | 'sftp' | 'rdp' | 'container'
+
+/** What a saved server says, with the empty default read as SSH. */
+export function serverProtocol(v: string | undefined): ServerProtocol {
+  if (v === 'sftp' || v === 'rdp' || v === 'container') return v
+  return 'ssh'
+}
 export type ConnState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'failed'
 
 /** The operating system of a server; 'unknown' until it has answered. */
@@ -25,6 +37,8 @@ export interface ServerInfo {
   tag?: string
   /** The folder it is listed under in All servers (one level). */
   group?: string
+  /** The user's own Markdown about the server; not for secrets. */
+  notes?: string
   jumpID?: string
   /** ssh ProxyCommand: its stdin/stdout carry the connection, '' when none. */
   proxyCommand?: string
@@ -34,6 +48,13 @@ export interface ServerInfo {
   containerKind?: ContainerKind
   /** Logo key of the system it runs, found when it connects (internal/platform/distro.go). */
   distro?: string
+  /**
+   * "sftp" opens only Files. "rdp" opens Remote Desktop. "container" runs in a
+   * container. Missing or "ssh" is a full login.
+   */
+  protocol?: ServerProtocol
+  /** Windows domain of an RDP login. Not a secret. */
+  domain?: string
   hasPassword: boolean
   hasPassphrase: boolean
   state: ConnState
@@ -51,16 +72,21 @@ export interface ServerDraft {
   color: string
   tag: string
   group: string
+  notes: string
   jumpID: string
   proxyCommand: string
-  /** The user typed or changed the proxy command here, which makes it theirs to run (ADR 0031). */
-  proxyTyped?: boolean
   controlPath: string
-  /** A container name or ID, '' for an SSH server; host, port and auth then do not apply. */
+  /** "ssh", "sftp", "rdp" or "container". The backend stores "ssh" as empty. */
+  protocol: ServerProtocol
+  /** Windows domain of an RDP login. Not a secret. */
+  domain: string
+  /** With protocol "container": its name or ID. Host, port and auth then do not apply. */
   container: string
   containerKind: ContainerKind
   password: string
   passphrase: string
+  /** The saved login picked in the form (ADR 0045); its secret is copied on save. */
+  credentialID?: string
 }
 
 function info(v: app.ServerView): ServerInfo {
@@ -69,6 +95,7 @@ function info(v: app.ServerView): ServerInfo {
     auth: v.auth as AuthMethod,
     containerKind: (v.containerKind || undefined) as ContainerKind | undefined,
     state: v.state as ConnState,
+    protocol: serverProtocol(v.protocol),
   }
 }
 
@@ -121,6 +148,8 @@ export interface ConfigHost {
   identityFile?: string
   proxyJump?: string
   proxyCommand?: string
+  /** Found only in ~/.ssh/known_hosts: a name ssh has connected to (#283). */
+  knownHosts?: boolean
   exists: boolean
 }
 
@@ -176,6 +205,135 @@ export async function importInventoryHosts(path: string, names: string[]): Promi
   return (await App.ImportAnsibleHosts(path, names)).map(info)
 }
 
+/** A PuTTY session, as the import dialog lists it (internal/puttyimport). */
+export interface PuttySession {
+  name: string
+  address: string
+  user: string
+  port: number
+  keyFile?: string
+  /** What was left out: its proxy, its port forwardings, a key file that is not there. */
+  notes?: ('proxy' | 'tunnel' | 'keyMissing')[]
+  exists: boolean
+}
+
+export interface PuttyListing {
+  sessions: PuttySession[]
+  skipped: { name: string; reason: 'protocol' | 'noHost' }[]
+}
+
+/** PuTTY's saved sessions on this computer; only read (#271). */
+export const listPutty = async (): Promise<PuttyListing> =>
+  (await App.PuttySessions()) as PuttyListing
+
+export async function importPutty(names: string[]): Promise<ServerInfo[]> {
+  return (await App.ImportPuttySessions(names)).map(info)
+}
+
+/** What was left out of a Tabby profile, a Voltius or a FinalShell connection (internal/appimport). */
+export type AppNote =
+  | 'password'
+  | 'keyInApp'
+  | 'keyMissing'
+  | 'moreKeys'
+  | 'proxy'
+  | 'tunnel'
+  | 'knock'
+  | 'netbird'
+  | 'jumpMissing'
+
+/** A Tabby profile or a Voltius connection, as the import dialog lists it. */
+export interface AppSession {
+  /** The app's own id, which the dialog picks by: names may repeat across groups. */
+  id: string
+  name: string
+  /** Its folder, nested ones joined with " / "; '' or absent at the top. */
+  group?: string
+  address: string
+  user: string
+  port: number
+  keyFile?: string
+  /** It logs in with a password; Davish asks when it connects unless passwordImported. */
+  password?: boolean
+  /** Voltius, when asked (#459): its password from the export goes into the keychain on import. */
+  passwordImported?: boolean
+  proxyCommand?: string
+  /** The names of the hosts it connects through. */
+  via?: string
+  notes?: AppNote[]
+  exists: boolean
+}
+
+export interface AppSkipped {
+  name: string
+  reason: 'protocol' | 'noHost' | 'badHost' | 'badUser'
+  /** The host or user Davish refused, for badHost and badUser. */
+  detail?: string
+}
+
+export interface AppListing {
+  /** The file or folder that was read; '' when Tabby's config or FinalShell's folder was not found. */
+  path: string
+  sessions: AppSession[]
+  skipped: AppSkipped[]
+}
+
+/** Tabby's config.yaml on this computer, '' when there is none. */
+export const tabbyConfigPath = (): Promise<string> => App.TabbyConfigPath()
+
+/** Asks for a Tabby config file; '' when canceled. */
+export const pickTabbyConfig = (title: string): Promise<string> => App.TabbyPickConfig(title)
+
+/** The SSH profiles in a Tabby config; '' reads the one found on this computer (#355). */
+export const listTabby = async (path: string): Promise<AppListing> =>
+  (await App.TabbyProfiles(path)) as AppListing
+
+export async function importTabby(path: string, ids: string[]): Promise<ServerInfo[]> {
+  return (await App.ImportTabbyProfiles(path, ids)).map(info)
+}
+
+/** Asks for a Voltius export; '' when canceled. */
+export const pickVoltiusExport = (title: string): Promise<string> => App.VoltiusPickExport(title)
+
+/**
+ * The SSH connections in a Voltius export (#355). An encrypted one rejects
+ * with IMPORT_PASSPHRASE_NEEDED until its passphrase is given. withPasswords
+ * also reads their passwords, which stay in Go (#459).
+ */
+export const listVoltius = async (
+  path: string,
+  passphrase: string,
+  withPasswords: boolean,
+): Promise<AppListing> =>
+  (await App.VoltiusConnections(path, passphrase, withPasswords)) as AppListing
+
+/** withPasswords puts the passwords listed with the servers in the keychain. */
+export async function importVoltius(
+  path: string,
+  ids: string[],
+  withPasswords: boolean,
+): Promise<ServerInfo[]> {
+  return (await App.ImportVoltiusConnections(path, ids, withPasswords)).map(info)
+}
+
+/** Drops the export Go keeps between listing and importing. */
+export const voltiusForget = (): Promise<void> => App.VoltiusForget()
+
+/** FinalShell's data folder on this computer, '' when there is none. */
+export const finalShellDir = (): Promise<string> => App.FinalShellDir()
+
+/** Asks for FinalShell's data folder; '' when canceled. */
+export const pickFinalShellFolder = (title: string): Promise<string> =>
+  App.FinalShellPickFolder(title)
+
+/** The SSH connections in FinalShell's data folder; '' reads the one found on this computer. */
+export const listFinalShell = async (dir: string): Promise<AppListing> =>
+  (await App.FinalShellSessions(dir)) as AppListing
+
+export async function importFinalShell(dir: string, ids: string[]): Promise<ServerInfo[]> {
+  return (await App.ImportFinalShellSessions(dir, ids)).map(info)
+}
+
 export const deleteServer = (id: string): Promise<void> => App.DeleteServer(id)
 export const reorderServers = (ids: string[]): Promise<void> => App.ReorderServers(ids)
 export const connect = (id: string): Promise<void> => App.Connect(id)
@@ -192,5 +350,8 @@ export const serverProxyPlan = (id: string): Promise<ProxyPlan> => App.ServerPro
 export const confirmServerProxy = (id: string, hash: string): Promise<void> =>
   App.ConfirmServerProxy(id, hash)
 export const disconnect = (id: string): Promise<void> => App.Disconnect(id)
+
+/** Opens the server in the system Remote Desktop client. The password stays in the keychain. */
+export const launchRDP = (id: string): Promise<void> => App.LaunchRDP(id)
 export const acceptHostKey = (id: string, fingerprint: string): Promise<void> =>
   App.AcceptHostKey(id, fingerprint)

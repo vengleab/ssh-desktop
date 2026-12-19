@@ -298,10 +298,14 @@
         keyPath: k.path,
         color: server.color ?? '',
         tag: server.tag ?? '',
+        // Every field the server has goes back as it was, notes included.
+        notes: server.notes ?? '',
         group: server.group ?? '',
         jumpID: server.jumpID ?? '',
         proxyCommand: server.proxyCommand ?? '',
         controlPath: server.controlPath ?? '',
+        protocol: server.protocol === 'sftp' || server.protocol === 'rdp' ? server.protocol : 'ssh',
+        domain: server.domain ?? '',
         container: '',
         containerKind: 'docker',
         password: '',
@@ -397,7 +401,7 @@
           server?.auth === 'key' &&
           server.keyPath === current.key.path}
         {connected}
-        sshLogin={!server?.container}
+        sshLogin={server?.protocol !== 'container'}
         onremove={(k) => void remove(k)}
         ongittest={(k, h) => void gitTest(k, h)}
         onpush={(k) => void push(k)}

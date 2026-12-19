@@ -60,6 +60,7 @@ describe('duplicateDraft', () => {
       tag: 'local',
       group: 'my-amazing-app',
       jumpID: 'bastion',
+      protocol: 'ssh',
     })
   })
 
@@ -69,6 +70,18 @@ describe('duplicateDraft', () => {
     expect(d.password).toBe('')
     expect(d.passphrase).toBe('')
     expect(d.controlPath).toBe('')
+    expect(d.protocol).toBe('ssh')
+  })
+
+  it('keeps an SFTP-only connection', () => {
+    expect(duplicateDraft(server({ protocol: 'sftp' }), ['app']).protocol).toBe('sftp')
+  })
+
+  it('keeps a Remote Desktop connection and its domain, and not a password', () => {
+    const d = duplicateDraft(server({ protocol: 'rdp', domain: 'CORP', port: 3389 }), ['app'])
+    expect(d.protocol).toBe('rdp')
+    expect(d.domain).toBe('CORP')
+    expect(d.password).toBe('')
   })
 
   it('fills the optional fields the way the dialog does', () => {
@@ -95,10 +108,21 @@ describe('duplicateDraft', () => {
 describe('duplicateDraft of a container', () => {
   it('keeps the container and its runtime', () => {
     const d = duplicateDraft(
-      server({ container: 'claude-box', containerKind: 'sbx', host: 'claude-box', user: '' }),
+      server({
+        protocol: 'container',
+        container: 'claude-box',
+        containerKind: 'sbx',
+        host: 'claude-box',
+        user: '',
+      }),
       ['app'],
     )
-    expect(d).toMatchObject({ container: 'claude-box', containerKind: 'sbx', user: '' })
+    expect(d).toMatchObject({
+      protocol: 'container',
+      container: 'claude-box',
+      containerKind: 'sbx',
+      user: '',
+    })
   })
 
   it('leaves an SSH server an SSH server', () => {

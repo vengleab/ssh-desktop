@@ -33,8 +33,11 @@ const ar = {
     ],
     add: 'إضافة خادم عبر SSH…',
     import: 'أو استورد الخوادم من ~/.ssh/config أو Ansible',
-    foot: (mod: string) =>
-      `يمكنك إضافة أي عدد من الخوادم. لكل خادم مساحة عمل مستقلة (${mod}1 إلى ${mod}9). اضغط ${mod}K لفتح البحث السريع والعثور على التطبيقات والخدمات والحاويات والمجلدات.`,
+    foot: (servers: string, spotlight: string) =>
+      `يمكنك إضافة أي عدد من الخوادم. لكل خادم مساحة عمل مستقلة${servers && ` (${servers})`}. ` +
+      (spotlight
+        ? `اضغط ${spotlight} لفتح البحث السريع والعثور على التطبيقات والخدمات والحاويات والمجلدات.`
+        : 'استخدم البحث السريع للعثور على التطبيقات والخدمات والحاويات والمجلدات.'),
   },
   widgets: {
     disk: {
@@ -130,6 +133,8 @@ const ar = {
   },
   common: {
     resizeSplit: 'اسحب لتغيير حجم القائمة',
+    resizeSidebar: 'اسحب لتغيير عرض الشريط الجانبي',
+    resizeColumn: (c: string) => `اسحب لتغيير عرض ${c}`,
     cancel: 'إلغاء',
     refresh: 'تحديث',
     needsRoot: 'يتطلب هذا الإجراء صلاحيات المستخدم الجذر على الخادم.',
@@ -153,6 +158,7 @@ const ar = {
     check: 'إعادة التحقق',
   },
   apps: {
+    ollama: 'Ollama',
     database: 'قواعد البيانات',
     deploy: 'نشر تطبيق',
     terminal: 'الطرفية',
@@ -162,6 +168,7 @@ const ar = {
     docker: 'Docker',
     logs: 'السجلات',
     editor: 'المحرّر',
+    viewer: 'العارض',
     settings: 'الإعدادات',
     transfers: 'عمليات النقل',
     audit: 'سجل الأوامر',
@@ -189,6 +196,9 @@ const ar = {
     badAddress: 'يمكن فتح localhost:<port> على الخادم عبر HTTP فقط.',
     offline: 'الخادم غير متصل',
     offlineHint: 'يستخدم المتصفح اتصال SSH بالخادم.',
+    outside: 'فُتحت في متصفحك',
+    outsideHint: 'على Linux، تُفتح الصفحات في متصفحك الافتراضي عبر الوكيل نفسه على هذا الحاسوب.',
+    openAgain: 'افتح مجددًا',
   },
   security: {
     offline: 'الخادم غير متصل',
@@ -278,6 +288,7 @@ const ar = {
     needsRoot: 'يتطلب عرض الحالة صلاحيات الجذر.',
     active: 'مفعّل',
     inactive: 'متوقف',
+    jailBanned: (n: number) => `${n} محظورة`,
     jailActive: (n: number) =>
       `مجموعة حظر sshd نشطة. المحظور: ${n} ${n === 1 ? 'عنوان IP' : 'عناوين IP'}`,
     firewallHint:
@@ -333,6 +344,8 @@ const ar = {
         ban: (ip: string) => `هل تريد حظر ${ip}؟`,
         unban: (ip: string) => `هل تريد رفع الحظر عن ${ip}؟`,
       },
+      unbanJail: (jail: string) =>
+        `سيرفع fail2ban حظر هذا العنوان في jail ‏${jail}. سيشغّل Davish:`,
       body: {
         block:
           'سيرفض ufw كل اتصال من هذا العنوان بوضع قاعدة الحظر أولًا. سيشغّل Davish الأمر التالي:',
@@ -584,6 +597,7 @@ const ar = {
     moved: (port: number) => `المنفذ ${port} مشغول على جهازك، لذا استُخدم منفذ آخر.`,
     conns: (n: number) => (n === 1 ? 'اتصال واحد' : `الاتصالات: ${n}`),
     openBrowser: 'فتح في المتصفح',
+    publish: 'نشر على نطاق مع HTTPS…',
     openInDavish: 'فتح في Davish',
     copy: 'نسخ العنوان',
     copied: 'تم النسخ',
@@ -746,7 +760,41 @@ const ar = {
     branchCurrent: 'الحالي',
     branchRemote: 'في المستودع البعيد',
     install: (cmd: string) => `تثبيت التبعيات (${cmd})`,
-    installHint: 'يفتح الطرفية في المستودع بالأمر مكتوبًا. اضغط Enter لتشغيله ومتابعة المخرجات.',
+    actions: {
+      open: 'عند الدفع…',
+      openHint: 'تشغيل هذه الخطوات من GitHub Actions عند كل دفع',
+      title: 'النشر عند الدفع',
+      lead: 'عند كل دفع إلى الفرع، يشغّل GitHub Actions الخطوات نفسها على هذا الخادم عبر ssh بمفتاح لا يملكه غيره. لا يحتفظ Davish بأي سر.',
+      branch: 'الفرع',
+      prepare: 'تحضير',
+      again: 'إنشاء مفتاح جديد',
+      sudo: 'إحدى الخطوات تشغّل sudo: لا أحد يستطيع كتابة كلمة مرورها على Actions. اسمح لمستخدم النشر بتشغيل ذلك الأمر بـ sudo دون كلمة مرور، وإلا سيتوقف النشر عندها. لا يغيّر Davish ملف sudoers.',
+      keyTitle: 'إضافة المفتاح إلى الخادم',
+      keyBody:
+        'يضيف هذا الأمر سطر مفتاح مقيّدًا بـ restrict، موسومًا باسم المستودع، إلى authorized_keys لمستخدم النشر:',
+      addKey: 'إضافة المفتاح',
+      keyAdded: 'أُضيف المفتاح',
+      secretsTitle: (repo: string) => `الصق هذه الأسرار في ${repo}`,
+      secretsOnce:
+        'تُعرض مرة واحدة: المفتاح الخاص موجود هنا فقط، وفي GitHub بعد لصقه. إغلاق هذه النافذة ينساه.',
+      hidden: '(المفتاح الخاص، انسخه)',
+      copy: 'نسخ',
+      copied: 'نُسخ',
+      openSecrets: 'فتح أسرار المستودع',
+      workflowTitle: 'كتابة الـ workflow في المستودع',
+      replace: 'استبدال الملف الموجود',
+      write: 'كتابة الملف',
+      written: 'كُتب',
+      commitHint: 'نفّذ commit وpush من تطبيق Git؛ الدفع التالي ينشر.',
+      removeTitle: 'إيقاف النشر من Actions',
+      listKeys: 'عرض المفاتيح التي أضافها Davish',
+      noKeys: 'لا مفتاح أضافه Davish لهذا المستودع.',
+      removed: 'أُزيل. لم يعد GitHub Actions قادرًا على الدخول بذلك المفتاح.',
+      removeBody: (n: number) =>
+        `ستُزال ${n} من أسطر authorized_keys، هذه بالضبط؛ تبقى الأسطر الأخرى. لن يستطيع GitHub Actions النشر بها بعد الآن.`,
+      remove: (_n: number) => `إزالة`,
+      close: 'إغلاق',
+    },
     deploy: {
       open: 'نشر…',
       title: (repo: string) => `نشر ${repo}`,
@@ -787,6 +835,7 @@ const ar = {
     },
     clone: {
       more: 'المزيد',
+      button: 'استنساخ',
       title: {
         clone: 'استنساخ مستودع…',
         init: 'مستودع جديد (git init)…',
@@ -942,6 +991,13 @@ const ar = {
     done: 'تم.',
   },
   menubar: {
+    sync: {
+      failing: 'المزامنة تفشل باستمرار. افتح الإعدادات ← الحساب.',
+      locked: 'يجب فتح قفل المزامنة من جديد. افتح الإعدادات ← الحساب.',
+      'signed-out': 'تم تسجيل الخروج من davish.app. افتح الإعدادات ← الحساب.',
+      offline: 'تعذّر الوصول إلى davish.app منذ مدة؛ ستعيد المزامنة المحاولة تلقائيًا.',
+      'needs-decision': 'المزامنة بانتظار قرارك بشأن عمليات حذف. افتح الإعدادات ← الحساب.',
+    },
     label: 'القائمة الرئيسية',
     local: 'هذا الحاسوب',
     localTitle: 'هذه أرقام هذا الحاسوب. اتصل بخادم لترى أرقامه.',
@@ -951,7 +1007,7 @@ const ar = {
     ram: 'RAM',
     disk: 'القرص',
     network: 'الشبكة',
-    search: (key: string) => `بحث (${key})`,
+    search: (key: string) => (key ? `بحث (${key})` : 'بحث'),
     notifications: (n: number) =>
       n > 0 ? `الإشعارات: ${n} ${n === 1 ? 'تنبيه' : 'تنبيهات'}` : 'الإشعارات',
     windowControls: 'عناصر التحكم بالنافذة',
@@ -959,6 +1015,15 @@ const ar = {
     maximize: 'تكبير',
     restore: 'استعادة الحجم',
     close: 'إغلاق Davish',
+    mascot: {
+      states: {
+        idle: 'خامل',
+        normal: 'عادي',
+        high: 'مرتفع',
+        overload: 'محمّل فوق طاقته',
+      },
+      aria: (label: string, state: string, value: string) => `${label}: ${state}، ${ltr(value)}`,
+    },
     stats: {
       names: {
         cpu: 'CPU',
@@ -999,6 +1064,8 @@ const ar = {
   menu: {
     addServer: 'إضافة خادم…',
     importServers: 'استيراد من ~/.ssh/config أو Ansible…',
+    exportSetup: 'تصدير الإعداد إلى ملف مشفّر…',
+    importSetup: 'استيراد الإعداد من ملف مشفّر…',
     connect: (name: string) => `الاتصال بـ ${name}`,
     disconnect: (name: string) => `قطع الاتصال بـ ${name}`,
     newTerminal: 'طرفية جديدة',
@@ -1015,6 +1082,9 @@ const ar = {
     snapLeft: 'محاذاة إلى اليسار',
     snapRight: 'محاذاة إلى اليمين',
     bringAll: 'إحضار جميع النوافذ إلى المقدّمة',
+    nextWindow: 'النافذة التالية',
+    previousWindow: 'النافذة السابقة',
+    openWindows: 'النوافذ المفتوحة',
     closeAll: 'إغلاق جميع نوافذ هذا الخادم',
     noWindows: 'لا توجد نوافذ مفتوحة',
     tour: 'جولة سريعة',
@@ -1022,6 +1092,63 @@ const ar = {
     appHelp: (app: string) => `مساعدة ${app}`,
     about: 'حول Davish',
     changelog: 'الإصدار وسجل التغييرات',
+  },
+  keyboard: {
+    labels: {
+      toggleConnection: 'الاتصال بالخادم أو قطع الاتصال',
+      go: (app: string) => `فتح ${app}`,
+      selectServer: (n: number) => `الانتقال إلى الخادم ${n}`,
+      newServerTab: 'علامة تبويب جديدة على الخادم',
+      copyToServer: 'نسخ إلى خادم آخر',
+    },
+    search: 'البحث في الأوامر',
+    byKeys: 'البحث بالضغط على المفاتيح',
+    pressKeys: 'اضغط على المفاتيح…',
+    noMatch: 'لم يُعثر على أوامر',
+    global: 'على مستوى التطبيق',
+    terminalNote:
+      'أثناء الكتابة في الطرفية تعمل اختصارات الطرفية فقط، وتذهب المفاتيح الأخرى إلى الصدفة.',
+    editorNote: 'في المحرّر، قد يستخدم المحرّر هذه المفاتيح بنفسه.',
+    change: (command: string) => `تغيير مفاتيح ${command}`,
+    unbound: 'بلا مفاتيح',
+    record: 'اضغط على المفاتيح الجديدة…',
+    cancel: 'إلغاء',
+    remove: 'إزالة',
+    alsoUsedBy: (command: string) => `يستخدمها أيضًا ${command}، وتُزال منه إن أبقيتها هنا.`,
+    takesPlaceOf: (command: string, app: string) => `يحلّ محلّ ${command} في ${app}`,
+    givesWay: (command: string, app: string) =>
+      `في ${app} تشغّل هذه المفاتيح ${command} بدلًا من ذلك`,
+    changed: 'معدّل',
+    reset: 'إعادة إلى الافتراضي',
+    resetAll: 'إعادة تعيين الكل',
+    resetAllTitle: 'هل تريد إعادة تعيين كل الاختصارات؟',
+    resetAllBody:
+      'يعود كل أمر إلى مفاتيحه الافتراضية ويُفرَّغ الملف keybindings.json، بما في ذلك الإدخالات المكتوبة يدويًا.',
+    show: 'إظهار keybindings.json',
+    appOnly: 'متاح في تطبيق Davish فقط',
+    syntax: (line: number, column: number) =>
+      `في keybindings.json خطأ في السطر ${line}، العمود ${column}`,
+    syntaxHint:
+      'إلى أن يُصلَح، تبقى الاختصارات التي عملت آخر مرة ولا يمكن تغييرها هنا. «إعادة تعيين الكل» يفرّغ الملف.',
+    skipped: 'إدخالات متجاهَلة في keybindings.json',
+    entry: (n: number) => `الإدخال ${n}`,
+    reasons: {
+      unknownCommand: 'لا يملك Davish هذا الأمر على هذا الحاسوب',
+      badKey: 'ليس مفتاحًا يستطيع Davish قراءته',
+      platform: 'لا يمكن للاختصارات استخدام مفتاح Windows أو Super',
+      typing: isMac
+        ? 'هذا المفتاح يكتب نصًا: أضف ⌘ أو ⌃'
+        : 'هذا المفتاح يكتب نصًا: أضف Ctrl أو Alt',
+      navigation: isMac
+        ? 'هذا المفتاح للتنقل في القوائم والحقول: أضف ⌘ أو ⌃ أو ⌥'
+        : 'هذا المفتاح للتنقل في القوائم والحقول: أضف Ctrl أو Alt',
+      reserved: isMac
+        ? 'يستخدم macOS أو تحرير النص هذا المفتاح'
+        : 'يستخدم النظام أو تحرير النص هذا المفتاح',
+      shell: isMac
+        ? 'داخل الطرفية يذهب هذا المفتاح إلى الصدفة: أضف ⌘ أو ⌃ أو ⌥'
+        : 'داخل الطرفية يذهب هذا المفتاح إلى الصدفة: أضف Ctrl أو Alt',
+    },
   },
   help: {
     button: 'مساعدة هذا التطبيق',
@@ -1054,9 +1181,14 @@ const ar = {
         ],
         keys: [
           '; ثم اسم مختصر: يقترح الأوامر المحفوظة، ↑↓ للاختيار، Tab أو Enter للكتابة',
-          `${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'}: إدراج أمر محفوظ، ${isMac ? '⌘⇧K' : 'Ctrl+Shift+K'}: حفظ التحديد كأمر`,
-          '⌘C / ⌘V: النسخ واللصق',
-          'Ctrl+Shift+C / V أو انقر بالزر الأيمن على الأنظمة الأخرى غير macOS',
+          { command: 'terminal.insertSnippet' },
+          { command: 'terminal.saveSnippet' },
+          { command: 'terminal.newTab' },
+          { command: 'terminal.closeTab' },
+          { command: 'terminal.copy' },
+          { command: 'terminal.paste' },
+          isMac ? '⌘C / ⌘V: النسخ واللصق' : 'النقر بالزر الأيمن: النسخ واللصق',
+          `${isMac ? '⌥' : 'Shift'} + السحب: تحديد النص عندما يستخدم برنامج الفأرة (tmux وvim وhtop)`,
         ],
         runs: ['صدفة تسجيل الدخول للمستخدم كما في ssh'],
       },
@@ -1077,11 +1209,11 @@ const ar = {
         ],
         keys: [
           'Enter: فتح',
-          '⌘⌫ / Delete: حذف',
-          '⌘⌥S: بحث',
-          '⌘⌥L: المسار',
-          '⌘⌥P: إضافة إلى سطح المكتب',
-          '⌘⇧N: مجلد جديد',
+          { command: 'files.delete' },
+          { command: 'files.copyToServer' },
+          { command: 'files.transfers' },
+          { command: 'files.addToDesktop' },
+          { command: 'files.newFolder' },
         ],
         runs: [
           'SFTP للقراءة والكتابة',
@@ -1129,12 +1261,14 @@ const ar = {
           'اسحب صورة أو شغّل حاوية من نموذج يُكتب أمره في الطرفية',
           'Compose: أنشئ مكدّسًا من قالب، أو اكتب أوامر up وpull وrestart وdown لمشروع في الطرفية',
           'أنشئ شبكة أو وحدة تخزين جديدة، أو انسخ إعداد الحاوية كأمر docker run',
+          'خادم فيه Podman: يستخدمه تطبيق Docker، ويعرض Docker | Podman إن كان في الخادم الاثنان',
         ],
         keys: [],
         runs: [
           'docker ps, stats, inspect, logs',
           'docker start/stop/restart بعد التأكيد',
           'إذا رفض مقبس Docker مستخدمًا خارج مجموعة docker، يُعاد الأمر عبر sudo مع طلب كلمة مروره مرة لكل جلسة عند الحاجة. تبقى الأوامر المكتوبة في الطرفية كما هي.',
+          'هل في الخادم docker أو podman (command -v)، مرة واحدة ودون sudo؛ ومع Podman تُشغَّل الأوامر نفسها عبر podman',
         ],
       },
       logs: {
@@ -1159,8 +1293,20 @@ const ar = {
           'ينبّهك إذا تغيّر الملف على الخادم',
           'يحفظ بصلاحيات الجذر عبر sudo بعد عرض الأمر الفعلي، مع الحفاظ على المالك والأذونات والنسخة الاحتياطية، أو عبر sudoedit في الطرفية',
         ],
-        keys: ['⌘S: حفظ', '⌘F: بحث'],
+        keys: [{ command: 'editor.save' }, { command: 'editor.find' }],
         runs: ['يقرأ الملف عبر SFTP ويكتب ملفًا مؤقتًا ثم يعيد تسميته'],
+      },
+      viewer: {
+        does: 'اعرض الصور وشغّل مقاطع فيديو MP4 الموجودة على الخادم دون تنزيلها. الصور: PNG وJPEG وGIF وWebP وAVIF وBMP وICO وSVG. يتوقف تشغيل الفيديو على مفكّكات الترميز في هذا النظام.',
+        actions: [
+          'يُفتح عند النقر المزدوج على صورة أو فيديو MP4 في الملفات',
+          'يتنقّل بين الصور والفيديوهات الأخرى في المجلد نفسه',
+          'يتوقف مؤقتًا عند قفل Davish ويعود إلى الثانية نفسها بعد فتح القفل',
+        ],
+        keys: ['← →: الملف السابق / التالي', 'المسافة: تشغيل / إيقاف مؤقت'],
+        runs: [
+          'SFTP لقراءة الملف أثناء عرضه، 8 ميغابايت على الأكثر في كل مرة؛ لا يُكتب شيء على القرص',
+        ],
       },
       servers: {
         does: 'لمحة عن الخوادم كافة تشمل حالة الاتصال والمعالج والذاكرة والقرص / وحمل النظام ومدة التشغيل والشبكة وآخر تنبيه.',
@@ -1171,8 +1317,9 @@ const ar = {
           'اختر عرض البطاقات مع القراءات أو القائمة المدمجة لعدد كبير من الخوادم',
           'أضف خادمًا أو استورده أو عدّله أو اقطع الاتصال به من هذه النافذة',
           'شغّل أمرًا على عدة خوادم، كلٌّ في تبويب طرفية مستقل، بحد أقصى أربعة بالتوازي. يتقدّم التبويب الذي يطلب إدخالًا. يظهر كل اسم خادم والأمر الفعلي للتأكيد. عند اختيار ثلاثة خوادم فأكثر أو أمر يحذف شيئًا أو يوقفه، يُطلب إدخال العدد. تستخدم تحديثات الحزم مدير حزم كل خادم مع sudo -n.',
+          'اتصال بالكل: الخوادم المعروضة غير المتصلة، 4 في كل مرة مع زر إيقاف؛ ويُدرج مفتاح المضيف الجديد أو أمر الوكيل المطلوب تأكيده أو كلمة المرور غير المحفوظة لتتعامل معه بدل السؤال عنه',
         ],
-        keys: ['⌘O ‏(Ctrl+O): فتح جميع الخوادم'],
+        keys: [{ command: 'global.allServers' }],
         runs: [
           'تقرأ الخريطة عند فتحها مواقع Nginx والمنافذ المستمعة والحاويات والأقراص على الخادم للقراءة فقط',
           'يستخدم قراءة /proc نفسها المستخدمة في المراقبة لكل خادم متّصل أثناء فتح النافذة',
@@ -1185,7 +1332,7 @@ const ar = {
           'الأسماء المختصرة: اكتب ;الاسم في الطرفية واختر من القائمة ثم Tab للحصول على الأمر',
           'وسوم للتصفية؛ يُسأل عن {{الاسم}} في الأمر قبل كتابته',
           'اكتب أمرًا في الطرفية دون تشغيله',
-          'اعثر على الأوامر المحفوظة في البحث السريع (⌘K)',
+          'اعثر على الأوامر المحفوظة في البحث السريع',
           'احفظ أمرًا من سجل الأوامر',
         ],
         keys: [],
@@ -1230,6 +1377,22 @@ const ar = {
         ],
         keys: [],
         runs: [],
+      },
+      ollama: {
+        does: 'نماذج Ollama على الخادم، في حاويات أو على الخادم نفسه، مع ساحة لتجربتها.',
+        actions: [
+          'العثور على Ollama في الحاويات (بالمنفذ الذي تنشره) وعلى الخادم، وإضافة غيرها بمنفذها',
+          'النماذج مع حجمها ومعاملاتها وتكميمها وهل هي في الذاكرة',
+          'تنزيل نموذج باسمه مع التقدم، ويستمر عند إغلاق النافذة',
+          'تحديث نموذج أو حذفه بعد رؤية الطلب',
+          'ساحة التجربة: محادثة مع نموذج، والرد يظهر أولًا بأول',
+        ],
+        keys: [],
+        runs: [
+          'البحث: ps، وcgroup وبيئة عمليات ollama، وsystemctl show ollama، وcommand -v docker',
+          'البحث: docker ps -q وdocker inspect، عبر sudo حين يرفضك مقبس docker',
+          'كل ما عدا ذلك: طلبات HTTP إلى واجهة Ollama عبر اتصال SSH، ويُسجَّل التنزيل والحذف في سجل الأوامر كأوامر curl',
+        ],
       },
       database: {
         does: 'اعرض قواعد MariaDB/MySQL وPostgreSQL وMongoDB وأحجامها، وملفات SQLite التي تضيفها.',
@@ -1281,7 +1444,7 @@ const ar = {
         does: 'اعرض المواقع وكتل الخادم والوجهات الخلفية. فعّل المواقع أو عطّلها واختبر الإعداد قبل إعادة التحميل وراجع انتهاء شهادات TLS.',
         actions: [
           'إذا غاب Nginx، يكتب Davish أمر تثبيته المناسب لتوزيعة الخادم في الطرفية',
-          'إذا كان Nginx يعمل في حاوية Docker، يقول Davish ذلك ويفتح الحاوية في Docker بدل أمر التثبيت',
+          'Nginx في حاوية Docker أو Podman: مواقعه، ثم الاختبار وإعادة التحميل داخلها؛ الملفات المربوطة من الخادم تُفتح في المحرّر، والباقي للقراءة فقط',
           'فعّل موقعًا أو عطّله',
           'اختبر الإعداد باستخدام nginx -t',
           'احذف موقعًا مع الشهادات التي يستخدمها وحده',
@@ -1293,6 +1456,7 @@ const ar = {
         runs: [
           'nginx -T, nginx -t',
           'docker ps -a، فقط على خادم بلا /etc/nginx، للعثور على حاوية nginx',
+          'Nginx في حاوية: docker inspect وdocker cp <container>:/etc/nginx - لقراءته، وdocker exec <container> nginx -t، ثم nginx -s reload بعد نجاح الاختبار (مع تأكيد)؛ podman حيث يستخدم تطبيق Docker Podman',
           'systemctl reload nginx بعد التأكيد',
           'عند إنشاء موقع، ينفّذ printf | tee وln -s وnginx -t ثم يعيد التحميل بعد التأكيد. يُعطّل الموقع مجددًا إذا فشل الاختبار.',
           'openssl x509 لقراءة تاريخ انتهاء الشهادة',
@@ -1328,7 +1492,7 @@ const ar = {
           'تبقى عمليات إعادة التوجيه إلى localhost:<another port> على الخادم',
           'يحتفظ Davish بملفات تعريف ارتباط تسجيل الدخول، ولا يمكن لشفرة JavaScript في الصفحة قراءتها',
         ],
-        keys: ['⌘R: إعادة تحميل'],
+        keys: [{ command: 'global.refresh' }],
         runs: ['direct-tcpip عبر SSH دون تشغيل أوامر'],
       },
       security: {
@@ -1399,7 +1563,10 @@ const ar = {
           'عند فتح النشر، يقرأ package.json ويشغّل pm2 jlist وsystemctl show وdocker ps للقراءة فقط',
         ],
       },
-    } as Record<string, { does: string; actions: string[]; keys: string[]; runs: string[] }>,
+    } as Record<
+      string,
+      { does: string; actions: string[]; keys: (string | { command: string })[]; runs: string[] }
+    >,
   },
   tour: {
     skip: 'تخطّي',
@@ -1409,7 +1576,10 @@ const ar = {
     steps: [
       {
         title: 'اختر خادمًا',
-        body: `لكل خادم مساحة عمل خاصة به. بدّل الخادم من هنا أو باستخدام ${isMac ? '⌘1…⌘9' : 'Ctrl+1…Ctrl+9'}.`,
+        body: (servers: string) =>
+          servers
+            ? `لكل خادم مساحة عمل خاصة به. بدّل الخادم من هنا أو باستخدام ${servers}.`
+            : 'لكل خادم مساحة عمل خاصة به. بدّل الخادم من هنا.',
       },
       {
         title: 'المقاييس',
@@ -1442,6 +1612,10 @@ const ar = {
     show: 'إظهار',
     newer: (v: string, cur: string) => `صدر Davish بالإصدار ${v}. إصدارك الحالي هو ${cur}.`,
     upToDate: (cur: string) => `أنت تستخدم أحدث إصدار (${cur}).`,
+    move: (from: string, to: string) =>
+      `سينتقل Davish إلى ${to}، مثبتًا لك وحدك، ليتمكن من تحديث نفسه من الآن. ثم تُزال النسخة الموجودة في ${from}: سيطلب Windows الإذن مرة واحدة. تبقى خوادمك ومفاتيحك وإعداداتك كما هي.`,
+    readyMove: (v: string) =>
+      `تم تنزيل Davish ${v}. إعادة التشغيل تشغّل المثبّت، الذي ينقل Davish ويطلب إذن Windows لإزالة النسخة القديمة.`,
     unsigned: 'هذا الإصدار غير موقّع للتحديث التلقائي. افتح صفحة الإصدار لتنزيله.',
     downloading: (pct: number) => `جارٍ التنزيل والتحقّق من التوقيع… ${pct}٪`,
     ready: (v: string) =>
@@ -1640,6 +1814,21 @@ const ar = {
       typeCount: (n: number) => `اكتب ${n} للتأكيد:`,
       confirmRun: (n: number) => `تشغيل على ${n}`,
     },
+    connectAll: {
+      button: (n: number) => `اتصال بالكل (${n})`,
+      done: (up: number, total: number) => `${up} من ${total} متصل`,
+      failed: (n: number) => `${n} فشل`,
+      stopAt: (done: number, total: number) => `إيقاف · ${done}/${total}`,
+      needYou: (list: string) => `يحتاج إليك: ${list}`,
+      showFailed: 'عرض الخوادم التي فشلت',
+      stopped: 'توقف',
+      reasons: {
+        secret: 'يجب حفظ كلمة المرور أو عبارة المرور',
+        hostKey: 'مفتاح مضيف جديد للتحقق',
+        proxy: 'أمر وكيل للتأكيد',
+        passphrase: 'عبارة مرور المفتاح غير صحيحة',
+      },
+    },
     overview: {
       add: 'إضافة',
       import: 'استيراد',
@@ -1671,6 +1860,9 @@ const ar = {
       connect: 'اتصال',
       switch: 'التبديل إليه',
       here: 'هذا الخادم',
+      sftpOnly: 'SFTP',
+      rdp: 'RDP',
+      openRDP: 'فتح',
       hint: 'تُجمع القراءات أثناء فتح هذه النافذة فقط. تظهر التنبيهات ضمن الإشعارات.',
     },
     map: {
@@ -1701,6 +1893,56 @@ const ar = {
       filter: 'تصفية الخوادم',
     },
   },
+  portableDialog: {
+    exportTitle: 'تصدير الإعداد',
+    importTitle: 'استيراد الإعداد',
+    exportLead: 'يحفظ خوادمك وبعض إعدادات المظهر في ملف واحد محمي بعبارة مرور.',
+    contents: 'لا يشمل أبدًا: كلمات المرور وعبارات مرور المفاتيح والمفاتيح الخاصة.',
+    passphrase: 'عبارة المرور',
+    passphraseConfirm: 'أعد كتابة عبارة المرور',
+    passphraseHint: '8 أحرف على الأقل.',
+    mismatch: 'عبارتا المرور مختلفتان.',
+    lostWarning: 'لا يستطيع Davish استرجاع عبارة المرور هذه. بدونها لا يمكن فتح الملف.',
+    export: 'تصدير…',
+    saved: (path: string) => `تم الحفظ في ${path}`,
+    cancel: 'إلغاء',
+    close: 'إغلاق',
+    importLead: 'اختر ملف ‎.davish‎ وعبارة مروره. لا يتغير شيء حتى تؤكد.',
+    chooseFile: 'اختر ملفًا…',
+    noFile: 'لم يُختر ملف',
+    chooseTitle: 'اختر ملف تصدير Davish',
+    preview: 'معاينة',
+    modeLabel: 'عندما يكون الخادم موجودًا هنا مسبقًا',
+    merge: 'دمج',
+    mergeHelp: 'يضيف ما ينقص؛ ولا يحدّث الخادم إلا إذا كانت النسخة في الملف أحدث. لا يحذف شيئًا.',
+    overwrite: 'استبدال',
+    overwriteHelp: 'يجعل خوادمك مطابقة للملف. الخوادم غير الموجودة فيه تُحذف.',
+    sections: {
+      add: 'ستُضاف',
+      update: 'ستُحدَّث',
+      remove: 'ستُحذف',
+      keep: 'تُترك كما هي هنا',
+      skip: 'لا يمكن استيرادها',
+      notes: 'للمراجعة بعد الاستيراد',
+      same: 'متطابقة مسبقًا',
+    },
+    removeWarn: 'غير موجودة في الملف. الاستبدال يحذفها من هذا الحاسوب مع كلمات مرورها المحفوظة:',
+    reasons: {
+      localNewer: 'النسخة على هذا الحاسوب أحدث',
+      noStamp: 'تعذّر معرفة أي النسختين أحدث',
+      invalid: 'ليس خادمًا صالحًا',
+      duplicate: 'مذكور مرتين في الملف',
+      deleted: 'موسوم كمحذوف في الملف',
+      jumpLoop: 'حلقة قفز، أُزيل القفز',
+      jumpMissing: 'خادم القفز مفقود، أُزيل القفز',
+      proxyConfirm: 'أمر وكيل من الملف: أكّده قبل الاتصال',
+    },
+    settings: (n: number) => `سيتم كتابة ${n} من إعدادات المظهر`,
+    nothing: 'لا شيء للاستيراد: هذا الحاسوب مطابق للملف مسبقًا.',
+    applyMerge: 'استيراد',
+    applyOverwrite: 'استبدال خوادمي',
+    done: (a: number, u: number, r: number) => `أُضيف ${a}، حُدِّث ${u}، حُذف ${r}.`,
+  },
   importDialog: {
     title: 'استيراد الخوادم',
     lead: 'يقرأ Davish الملف دون الكتابة فيه. يتخطّى الإدخالات التي تتضمّن رموز المطابقة (*، ?) ومقاطع Match.',
@@ -1708,6 +1950,9 @@ const ar = {
     empty: 'لم يُعثر على مضيفين محدّدين في ~/.ssh/config.',
     exists: 'مضاف مسبقًا',
     via: (jump: string) => `عبر ${jump}`,
+    knownHosts: 'known_hosts',
+    knownHostsLead:
+      'تأتي بعدها المضيفات التي اتصل بها ssh من قبل (~/.ssh/known_hosts)، باسم المستخدم الخاص بك ومن دون أي إعدادات أخرى. الإدخالات المجزّأة لا يمكن قراءتها فتُستبعد.',
     proxy: 'أمر الاتصال عبر وسيط',
     selectAll: 'تحديد الكل',
     submit: (n: number) => (n > 0 ? `استيراد الخوادم (العدد: ${n})` : 'استيراد'),
@@ -1716,6 +1961,63 @@ const ar = {
     source: 'استيراد من',
     tabSSH: '~/.ssh/config',
     tabAnsible: 'جرد Ansible',
+    tabPutty: 'PuTTY',
+    puttyLead:
+      'الجلسات المحفوظة في PuTTY على هذا الحاسوب. يقرأها Davish فقط، وتبقى إعدادات PuTTY ومفاتيحه كما هي.',
+    puttyNotes: {
+      proxy: 'لا يُستورد الوكيل الخاص بها: عيّن مضيف قفز في «تعديل الخادم» إن لزم.',
+      tunnel: 'لا تُستورد تحويلات المنافذ: افتحها في «المنافذ».',
+      keyMissing: 'ملف المفتاح المذكور غير موجود: اختر ملفًا آخر في «تعديل الخادم».',
+    },
+    puttySkips: {
+      protocol: 'ليس SSH (Telnet أو تسلسلي أو raw أو rlogin)',
+      noHost: 'لا يوجد اسم مضيف',
+    },
+    tabTabby: 'Tabby',
+    tabVoltius: 'Voltius',
+    tabbyLead:
+      'ملفات التعريف المحفوظة في Tabby، وتصبح مجموعاته مجموعات. يقرأ Davish الملف فقط، وتبقى كلمات المرور التي حفظها Tabby في سلسلة المفاتيح لديك.',
+    tabbyNotFound:
+      'لم يُعثر على ملف config.yaml الخاص بـ Tabby: اختره بنفسك (تحتفظ نسخة Tabby المحمولة به في data/ بجوار التطبيق).',
+    tabbyEmpty: 'لا توجد ملفات تعريف SSH في هذا الملف.',
+    tabbyChooseTitle: 'اختيار ملف config.yaml الخاص بـ Tabby',
+    tabFinalShell: 'FinalShell',
+    finalShellLead:
+      'اتصالات FinalShell المحفوظة؛ المجلدات تصبح مجموعات. قراءة فقط: لا تُقرأ كلمات المرور أو المفاتيح.',
+    finalShellNotFound: 'لم يُعثر عليه: اختر مجلد بيانات FinalShell (على Windows مكان التثبيت).',
+    finalShellEmpty: 'لا توجد اتصالات SSH هنا.',
+    finalShellChooseTitle: 'اختر مجلد بيانات FinalShell',
+    chooseFolder: 'اختيار مجلد…',
+    voltiusLead:
+      'ملف مُصدَّر من Voltius (Settings → Import/Export → Export، JSON). تصبح المجلدات مجموعات. يحتوي التصدير غير المشفّر على كلمات المرور والمفاتيح كنص صريح: احذفه عند الانتهاء، أو صدّره مشفّرًا.',
+    voltiusNoFile: 'لم يُحدَّد ملف تصدير',
+    voltiusChooseTitle: 'اختيار ملف تصدير من Voltius',
+    voltiusEmpty: 'لا توجد اتصالات SSH في هذا التصدير.',
+    voltiusPassphrase: 'هذا التصدير مشفّر. عبارة المرور الخاصة به:',
+    voltiusOpen: 'فتح',
+    voltiusPasswords: 'استيراد كلمات المرور أيضًا',
+    voltiusPasswordsHint:
+      'تُحفظ في سلسلة المفاتيح على هذا الحاسوب، وللخوادم التي يضيفها هذا الاستيراد فقط. تغيير هذا الخيار يعيد قراءة الملف.',
+    passwordTag: 'كلمة مرور',
+    appNotes: {
+      password: 'لا تُستورد كلمة المرور الخاصة به: تُطلب عند الاتصال.',
+      keyInApp: (app: string) =>
+        `يبقى مفتاحه في ${app}: يجرّب Davish وكيل SSH والمفاتيح الموجودة في ~/.ssh.`,
+      keyMissing: 'ملف المفتاح المذكور غير موجود: اختر ملفًا آخر في «تعديل الخادم».',
+      moreKeys: 'يُستخدم أول ملف مفتاح فيه فقط.',
+      proxy: 'لا يُستورد الوكيل الخاص به: عيّن مضيف قفز في «تعديل الخادم» إن لزم.',
+      tunnel: 'لا تُستورد تحويلات المنافذ الخاصة به: افتحها في «المنافذ».',
+      knock: 'لا يُستورد إعداد port knocking الخاص به.',
+      netbird: 'لا يُستورد تسجيل دخول NetBird الخاص به.',
+      jumpMissing:
+        'تعذّر العثور على مضيف القفز الخاص به: يتصل مباشرة إلى أن تعيّن مضيفًا في «تعديل الخادم».',
+    },
+    appSkips: {
+      protocol: 'ليس SSH',
+      noHost: 'لا يوجد اسم مضيف',
+      badHost: (v: string) => `لا يستطيع Davish استخدام «${v}» اسمًا للمضيف`,
+      badUser: (v: string) => `لا يستطيع Davish استخدام «${v}» اسمًا للمستخدم`,
+    },
     ansibleLead:
       'اختر ملف جرد بتنسيق INI مثل /etc/ansible/hosts. يقرأ Davish الملف فقط، ويستخدم المجموعات للاختيار دون حفظها. يتجاهل كلمات المرور والمضيفين الذين يستخدمون القوالب ({{ }}) أو قيم Vault أو اتصالًا غير SSH.',
     noFile: 'لم يُحدَّد ملف جرد',
@@ -1739,10 +2041,36 @@ const ar = {
       sshArgs: (names: string) => `خيارات SSH التي لم تُستورد: ${names}`,
     },
   },
+  savedLogins: {
+    title: 'تسجيلات الدخول المحفوظة',
+    none: 'لا توجد تسجيلات دخول محفوظة. احفظ واحدًا من نموذج الخادم.',
+    remove: 'إزالة',
+    removeTitle: (name: string) => `إزالة «${name}»؟`,
+    removeBody:
+      'تُزال فقط بيانات الدخول المحفوظة وكلمة مرورها أو عبارة مرورها. الخوادم التي مُلئت بها تحتفظ بنسختها الخاصة.',
+    password: 'كلمة المرور',
+    agent: 'وكيل SSH',
+    secretSaved: 'السر محفوظ',
+  },
   serverDialog: {
     addTitle: 'إضافة خادم عبر SSH',
     editTitle: 'تعديل الخادم',
     duplicateTitle: 'نسخ إعدادات الخادم',
+    protocol: 'الاتصال',
+    protocolSSH: 'SSH',
+    protocolSSHHint: 'الطرفية والخدمات وDocker وبقية التطبيقات.',
+    protocolSFTP: 'SFTP فقط',
+    protocolSFTPHint: 'الملفات فقط، دون صدفة. للحسابات التي تسمح بـ SFTP فقط.',
+    protocolRDP: 'RDP',
+    protocolRDPHint: 'يفتح سطح المكتب البعيد في هذا الجهاز. لا يفتح Davish صدفة.',
+    protocolContainer: 'حاوية',
+    protocolContainerHint:
+      'الطرفية والملفات وبقية التطبيقات داخل حاوية على هذا الحاسوب عبر docker exec، دون الحاجة إلى SSH.',
+    domain: 'النطاق',
+    domainHint: 'اختياري. ليس كلمة السر.',
+    passwordWindows: 'على Windows يبقى أيضاً في مدير بيانات الاعتماد، خارج قفل Davish.',
+    passwordLinux:
+      'على Linux احفظ كلمة مرور. لا يستطيع FreeRDP السؤال هنا. تُحفظ الشهادة الأولى، وتُرفض شهادة مختلفة لاحقاً.',
     name: 'اسم العرض',
     namePlaceholder: 'مثل my-vps',
     host: 'المضيف',
@@ -1760,6 +2088,14 @@ const ar = {
     passphrase: 'عبارة مرور المفتاح (إن وُجدت)',
     password: 'كلمة المرور',
     secretSaved: 'محفوظة في سلسلة المفاتيح. اترك الحقل فارغًا للإبقاء عليها.',
+    savedLogin: 'تسجيل دخول محفوظ',
+    savedLoginNone: 'لا شيء',
+    savedLoginHint:
+      'يُملأ المستخدم والمفتاح؛ وتُنسخ كلمة المرور أو عبارة المرور إلى هذا الخادم عند الحفظ.',
+    keepLogin: 'احتفظ بتسجيل الدخول هذا لخوادم أخرى',
+    loginName: 'اسم تسجيل الدخول',
+    keepLoginHint:
+      'تُحفظ كلمة المرور أو عبارة المرور في سلسلة مفاتيح النظام، ولا تُكتب في ملف أبدًا. اختره في هذا النموذج للخادم التالي.',
     secretHint: 'تُحفظ في سلسلة مفاتيح النظام، ولا تُكتب في ملف.',
     tag: 'وسم',
     tagNone: 'بلا وسم',
@@ -1767,6 +2103,10 @@ const ar = {
     tagHint: 'يظهر الوسم بجانب اسم الخادم لتمييز بيئات العمل. اختر اللون أدناه.',
     group: 'المجموعة',
     groupPlaceholder: 'مثل my-amazing-app',
+    notes: 'ملاحظات',
+    notesPlaceholder: 'ما الذي يعمل هنا، ولمن، وكيف يُنشر…',
+    notesHint:
+      'بصيغة Markdown، تُحفظ على هذا الحاسوب وفي README. ليست لكلمات المرور: مكانها في تسجيل الدخول أعلاه.',
     groupHint: 'تظهر خوادم المجموعة نفسها معًا في «جميع الخوادم».',
     color: 'اللون',
     colorNone: 'بلا لون',
@@ -1781,9 +2121,6 @@ const ar = {
     proxyHint:
       'أمر طرفية ينقل الاتصال عبر stdin وstdout، مثل ProxyCommand في ssh، للخوادم التي يتطلّب الوصول إليها وسيطًا مثل websocat. يستبدل Davish الرموز %h و%p و%r بالمضيف والمنفذ والمستخدم.',
     addContainerTitle: 'إضافة حاوية',
-    kind: 'الاتصال بـ',
-    kindSsh: 'خادم SSH',
-    kindContainer: 'حاوية Docker',
     runtime: 'بيئة التشغيل',
     runtimeDocker: 'حاوية',
     runtimeSandbox: 'Docker sandbox',
@@ -1807,6 +2144,7 @@ const ar = {
     confirmDeleteButton: 'حذف',
   },
   connError: {
+    viewNewKey: 'عرض المفتاح الجديد…',
     title: (name: string) => `تعذّر الاتصال بـ «${name}»`,
     hint: 'يوضّح الحقل أدناه ما حدث. انسخه وأرفقه ببلاغ الخطأ. يخلو من كلمات المرور والمفاتيح وأسماء المضيفين والمستخدمين.',
     copy: 'نسخ الخطأ',
@@ -1819,6 +2157,15 @@ const ar = {
     reconnect: 'إعادة الاتصال',
     details: 'التفاصيل',
   },
+  loginCheck: {
+    title: 'أكمل تسجيل الدخول',
+    body: (name: string, host: string) =>
+      `يطلب ${name} (${host}) منك إكمال تسجيل الدخول قبل أن يسمح لـ Davish بالدخول. افتح الرابط وسجّل الدخول، وسيتصل Davish تلقائيًا. ينتظر حتى 5 دقائق.`,
+    hint: 'هذا الرابط مُرسل من الخادم. تحقّق من وجهته قبل تسجيل الدخول.',
+    waiting: 'بانتظار إكمال تسجيل الدخول في المتصفح…',
+    open: 'افتح الرابط',
+    cancel: 'إلغاء',
+  },
   hostKey: {
     title: 'تأكيد هوية خادم جديد',
     body: (host: string) =>
@@ -1827,14 +2174,27 @@ const ar = {
     fingerprint: 'البصمة',
     accept: 'الوثوق والاتصال',
     reject: 'إلغاء',
+    changed: {
+      title: (name: string) => `تغيّر مفتاح المضيف لـ ${name}`,
+      warn: 'المفتاح الذي قدّمه الخادم للتو يختلف عن المفتاح الذي حفظه Davish. ربما أُعيد تثبيت الخادم أو استُبدل مفتاحه، لكن قد يكون أيضًا هناك من يتوسّط الاتصال ويقرؤه. لا تستبدله إلا إذا كنت تعرف سبب تغيّره وقارنت البصمة الجديدة بالبصمة على الخادم نفسه.',
+      check: 'على الخادم، يطبع هذا الأمر البصمة الحقيقية للمقارنة:',
+      host: 'الخادم',
+      remove: 'سيُحذف من known_hosts الخاص بـ Davish',
+      add: 'المفتاح الجديد الذي قدّمه الخادم',
+      type: (host: string) => `اكتب ${host} للتأكيد`,
+      replace: 'استبدال المفتاح والاتصال',
+      loading: 'جارٍ قراءة المفاتيح…',
+      none: 'لا يحتفظ Davish بأي مفتاح آخر لهذا الخادم.',
+    },
   },
   proxyConfirm: {
     title: (name: string) => `هل تريد تشغيل هذا الأمر للوصول إلى ${name}؟`,
-    body: 'يتصل Davish بهذا الخادم عبر أمر يُشغَّل على هذا الجهاز، مثلما يفعل ssh مع ProxyCommand. يطلب Davish التأكيد مرة واحدة لأنك لم تكتب الأمر هنا، وربما أتى من الاستيراد. هذا هو السطر الذي سيُشغَّل:',
+    body: 'يتصل Davish بهذا الخادم عبر أمر يُشغَّل على هذا الجهاز، مثلما يفعل ssh مع ProxyCommand. يطلب Davish التأكيد مرة واحدة قبل تشغيله لأول مرة، سواء كتبته بنفسك أو جاء من استيراد. هذا هو السطر الذي سيُشغَّل:',
     action: 'تشغيل وتذكّر الاختيار',
     note: 'يطلب Davish التأكيد مجددًا إذا تغيّر الأمر.',
   },
   notifications: {
+    clearAll: 'مسح الكل',
     showDisk: 'عرض القرص',
     title: 'الإشعارات',
     empty: 'لا توجد إشعارات',
@@ -1853,6 +2213,8 @@ const ar = {
     showLogs: 'عرض السجلات',
     certExpiring: (server: string) => `ستنتهي صلاحية شهادة TLS على ${server} قريبًا`,
     certExpired: (server: string) => `انتهت صلاحية شهادة TLS على ${server}`,
+    certRenewHint:
+      'تُجدد شهادات Let’s Encrypt قبل 30 يومًا من انتهاء صلاحيتها، لذا قد لا يعمل التجديد التلقائي. تحقق منه في Nginx.',
     certBody: (path: string, days: number) =>
       days >= 0
         ? `الأيام المتبقية لشهادة ${path}: ${days}.`
@@ -1868,7 +2230,12 @@ const ar = {
     label: 'شريط التطبيقات',
     open: 'فتح',
     show: 'إظهار',
-    keep: 'تثبيت في شريط التطبيقات',
+    keepAll: 'تثبيت في شريط التطبيقات على جميع الخوادم',
+    keepOnlyOn: (server: string) => `تثبيت في شريط التطبيقات على ${server} فقط`,
+    keepOn: (server: string) => `تثبيت في شريط التطبيقات على ${server}`,
+    removeAll: 'إزالة من شريط التطبيقات على جميع الخوادم',
+    removeOnlyFrom: (server: string) => `إزالة من شريط التطبيقات على ${server} فقط`,
+    remove: 'إزالة من شريط التطبيقات',
     close: 'إغلاق',
   },
   launchpad: {
@@ -1877,7 +2244,10 @@ const ar = {
     none: 'لا توجد تطبيقات مطابقة.',
     pin: (app: string) => `تثبيت ${app} في شريط التطبيقات`,
     unpin: (app: string) => `إزالة ${app} من شريط التطبيقات`,
+    unpinHere: (app: string, server: string) => `إزالة ${app} من شريط التطبيقات على ${server}`,
     unavailable: (os: string) => `عدد الخوادم التي لا يتوفر التطبيق عليها بعد: ${os}`,
+    unavailableSFTP: 'SFTP فقط: هذا التطبيق يحتاج صدفة',
+    unavailableRDP: 'سطح المكتب البعيد يفتح خارج Davish',
     hint: '←→↑↓ للتحديد · Enter للفتح · Esc للإغلاق',
     all: 'الكل',
     recent: 'الأخيرة',
@@ -1891,7 +2261,8 @@ const ar = {
       system: 'النظام',
     },
     resetDock: 'استعادة شريط التطبيقات الافتراضي',
-    resetConfirm: 'انقر مرة أخرى للاستعادة',
+    resetAll: 'على جميع الخوادم',
+    resetOn: (server: string) => `على ${server} فقط`,
   },
   deploys: {
     doneTitle: (repo: string, server: string) => `تم نشر ${repo} على ${server}`,
@@ -2020,9 +2391,21 @@ const ar = {
     copy: 'نسخ',
     paste: 'لصق',
     selectAll: 'تحديد الكل',
+    inputRefused: 'لم يُكتب الأمر: يحتوي على محرف تحكم',
     mockBanner: '\x1b[33mجلسة تجريبية:\x1b[0m دون اتصال SSH. اكتب \x1b[1mhelp\x1b[0m لعرض الأوامر.',
   },
   files: {
+    tabs: {
+      open: 'فتح في علامة تبويب جديدة',
+      label: 'علامات التبويب',
+      new: 'علامة تبويب جديدة',
+      close: 'إغلاق علامة التبويب',
+      next: 'علامة التبويب التالية',
+      previous: 'علامة التبويب السابقة',
+    },
+    recent: 'الأخيرة',
+    recentClear: 'مسح المجلدات المفتوحة مؤخرًا على هذا الخادم',
+    recentClearShort: 'مسح',
     places: 'المواقع',
     back: 'رجوع',
     forward: 'تقدّم',
@@ -2111,12 +2494,71 @@ const ar = {
     cancel: 'إلغاء',
     deleteTitle: (name: string) => `هل تريد حذف «${name}»؟`,
     deleteFile: 'سيُحذف الملف نهائيًا من الخادم دون نقله إلى سلة المحذوفات.',
+    sftpOnlyNeedsShell: 'هذا الخادم SFTP فقط. هذا يحتاج صدفة، لذا هو غير متاح.',
     deleteDir: 'سيُحذف المجلد الفارغ نهائيًا من الخادم.',
     deleteNonEmpty:
       'سيُحذف المجلد وكل ملفاته ومجلداته الفرعية نهائيًا من الخادم دون نقلها إلى سلة المحذوفات.',
     deleteLink: 'سيُحذف الرابط فقط ويبقى الهدف كما هو.',
     typeName: (name: string) => `اكتب «${name}» للتأكيد`,
+    compressManyTitle: (n: number) => `ضغط ${n.toLocaleString('ar')} عناصر`,
+    compressManyHint: 'توضع في أرشيف واحد باسم Archive بجانبها، ولا يُستبدل أي شيء.',
+    compressManyAction: (n: number) => `ضغط ${n.toLocaleString('ar')} عناصر…`,
+    copyToManyTitle: (n: number) => `نسخ ${n.toLocaleString('ar')} عناصر إلى خادم آخر`,
+    copyToManyAction: (n: number) => `نسخ ${n.toLocaleString('ar')} عناصر إلى خادم آخر…`,
+    dragManyHint: 'أفلت على مجلد خادم آخر في الشريط الجانبي للنسخ',
+    perm: {
+      menu: 'الأذونات…',
+      title: (name: string) => `أذونات «${name}»`,
+      manyTitle: (n: number) => `أذونات ${n.toLocaleString('ar')} عناصر`,
+      mode: 'الوضع',
+      owner: 'المالك',
+      group: 'المجموعة',
+      others: 'الآخرون',
+      read: 'قراءة',
+      write: 'كتابة',
+      run: 'تشغيل',
+      keep: (name: string) => `دون تغيير (${name})`,
+      linksLeft: (n: number) =>
+        `تُستبعد ${n.toLocaleString('ar')} روابط: أذونات الرابط هي أذونات ما يشير إليه.`,
+      noAccounts: 'تعذرت قراءة مستخدمي الخادم ومجموعاته، لذا يبقى المالك والمجموعة كما هما.',
+      notInside: 'تتغير هذه العناصر فقط؛ ويحتفظ ما داخل المجلد بأذوناته.',
+      ssh: 'هذا داخل مجلد ‎.ssh. يرفض SSH المفاتيح التي يمكن لغيرك قراءتها أو كتابتها، لذا قد يمنعك وضع خاطئ هنا من الدخول إلى هذا الخادم.',
+      nothing: 'لا شيء لتغييره بعد.',
+      apply: 'تطبيق',
+      applying: 'جارٍ التطبيق…',
+    },
+    move: {
+      menu: 'نقل إلى…',
+      title: (name: string) => `نقل «${name}»`,
+      manyTitle: (n: number) => `نقل ${n.toLocaleString('ar')} عناصر`,
+      dest: 'إلى المجلد',
+      parent: 'المجلد الأعلى',
+      real: (path: string) => `ذلك المجلد هو ${path}.`,
+      conflicts: (n: number) =>
+        `يوجد ${n.toLocaleString('ar')} من الأسماء في ذلك المجلد بالفعل. لن يُنقل شيء حتى تُعاد تسميتها أو تُزال هناك.`,
+      taken: 'موجود هناك',
+      hint: 'لا يُستبدل شيء: وجود الاسم نفسه في المجلد يوقف النقل.',
+      action: 'نقل',
+      moving: 'جارٍ النقل…',
+      stopped: (why: string) => `توقف: ${why} ما نُقل قبل ذلك يبقى في المجلد الجديد.`,
+      done: (n: number) => `نُقل ${n.toLocaleString('ar')} عناصر`,
+      dropHere: (name: string) => `أفلت للنقل إلى «${name}»`,
+    },
     deleting: 'جارٍ الحذف…',
+    nSelected: (n: number) => `${n.toLocaleString('ar')} محدد`,
+    selectedCount: (n: number, size: string) => `${n.toLocaleString('ar')} محدد · ${size}`,
+    downloadMany: (n: number) => `تنزيل ${n.toLocaleString('ar')} عناصر`,
+    deleteManyTitle: (n: number) => `هل تريد حذف ${n.toLocaleString('ar')} عناصر؟`,
+    deleteManyAction: (n: number) => `حذف ${n.toLocaleString('ar')} عناصر`,
+    deleteMany: 'ستُحذف هذه العناصر نهائيًا من الخادم دون نقلها إلى سلة المحذوفات.',
+    deleteManyNonEmpty: (n: number) =>
+      `ستُحذف هذه العناصر نهائيًا من الخادم دون نقلها إلى سلة المحذوفات. ${n.toLocaleString('ar')} من المجلدات غير فارغة: يُحذف كل ما فيها أيضًا.`,
+    deleteManyOrder: 'تُحذف واحدًا تلو الآخر بهذا الترتيب؛ وأول فشل يوقف الباقي.',
+    manyLink: 'الرابط فقط',
+    manyNonEmpty: 'مجلد غير فارغ',
+    manyEmptyDir: 'مجلد فارغ',
+    manyStopped: (name: string, done: number, total: number, why: string) =>
+      `توقف عند «${name}» بعد حذف ${done} من ${total}: ${why}`,
     renameTitle: (name: string) => `إعادة تسمية «${name}»`,
     newName: 'الاسم الجديد',
     renameSlash: 'لا يجوز أن يحتوي الاسم على /.',
@@ -2207,6 +2649,20 @@ const ar = {
       'Unfold line': 'توسيع السطر',
     },
   },
+  viewer: {
+    emptyTitle: 'لا يوجد ملف مفتوح',
+    emptyHint: 'انقر نقرًا مزدوجًا على صورة أو فيديو MP4 في الملفات.',
+    cannotShow: (name: string) =>
+      `تعذّر عرض ${ltr(name)}: الملف غير موجود، أو لا يمكن قراءته، أو ليس صورة يستطيع هذا النظام عرضها.`,
+    cannotPlay: (name: string) =>
+      `تعذّر تشغيل ${ltr(name)} هنا: لا يملك هذا النظام مفكّك ترميز لصيغته. نزّله لتشغيله في مكان آخر.`,
+    noVideoHere: (name: string) =>
+      `تعذّر تشغيل ${ltr(name)}: لا يشغّل العارض الفيديو على Linux بعد. نزّله لتشغيله في مكان آخر.`,
+    disconnected: 'الخادم غير متصل. سيعود الملف عند إعادة الاتصال.',
+    prev: 'الملف السابق',
+    next: 'الملف التالي',
+    count: (i: number, n: number) => `${i} من ${n}`,
+  },
   transfers: {
     uploadFailed: (name: string) => `فشل رفع «${name}»`,
     downloadFailed: (name: string) => `فشل تنزيل «${name}»`,
@@ -2237,8 +2693,244 @@ const ar = {
     openFolder: 'فتح المجلد',
     route: (from: string, to: string) => `${from} → ${to}`,
   },
+  sync: {
+    title: 'حساب davish.app',
+    beta: 'تجريبي',
+    intro:
+      'اربط هذا الحاسوب بحسابك على davish.app لمزامنة الخوادم والإعدادات والأوامر المحفوظة بتشفير من طرف إلى طرف. بدون حساب يعمل Davish كما كان ولا يغادر هذا الحاسوب أي شيء.',
+    signIn: 'تسجيل الدخول',
+    create: 'إنشاء حساب',
+    waiting: 'أكّد هذا الرمز على davish.app',
+    codeHint: 'لا تؤكّد إلا إذا عرض المتصفح الرمز نفسه.',
+    openAgain: 'افتح الصفحة مجددًا',
+    signedInAs: (email: string) => `مسجّل الدخول باسم ${email}`,
+    devices: (n: number) => (n === 1 ? 'جهاز واحد مسجّل الدخول' : `${n} أجهزة مسجّلة الدخول`),
+    signOut: 'تسجيل الخروج',
+    signOutHint: 'يحتفظ تسجيل الخروج بكل الخوادم والإعدادات والأوامر المحفوظة على هذا الحاسوب.',
+    noKeychain:
+      'لا توجد سلسلة مفاتيح على هذا الحاسوب، لذا لا يمكن حفظ تسجيل الدخول: سجّل الدخول مجددًا عند تشغيل Davish في المرة القادمة.',
+    keys: {
+      title: 'مزامنة مشفّرة',
+      noneIntro:
+        'فعّل المزامنة لتعيين عبارة مرور للحساب. تُشفَّر البيانات على هذا الحاسوب قبل مغادرته؛ ولا يستطيع الخادم قراءتها.',
+      turnOn: 'تفعيل المزامنة…',
+      passphrase: 'عبارة المرور',
+      passphraseHint:
+        '10 أحرف على الأقل، وغير كلمة مرور الدخول إلى davish.app. لا يرسل Davish عبارة المرور إلى أي مكان.',
+      repeat: 'أعد كتابة عبارة المرور',
+      mismatch: 'عبارتا المرور غير متطابقتين.',
+      create: 'إنشاء المفاتيح',
+      working: 'جارٍ العمل…',
+      kitTitle: 'حقيبة الطوارئ',
+      kitIntro:
+        'تظهر مرة واحدة فقط. احفظها في مكان آمن خارج هذا الحاسوب: على ورق أو في مدير كلمات المرور.',
+      secretKey: 'Secret Key',
+      secretKeyHint: 'يلزم مع عبارة المرور لإضافة حاسوب جديد.',
+      recoveryKey: 'مفتاح الاسترداد',
+      recoveryKeyHint: 'يفتح الحساب إذا نسيت عبارة المرور.',
+      warning: 'لا يستطيع Davish استرداد بياناتك إذا فقدت عبارة المرور ومفتاح الاسترداد معًا.',
+      copy: 'نسخ',
+      copied: 'تم النسخ',
+      save: 'حفظ في ملف…',
+      saveTitle: 'حفظ حقيبة الطوارئ',
+      saved: (path: string) => `تم الحفظ: ${path}`,
+      confirm: 'حفظت حقيبة الطوارئ في مكان آمن',
+      done: 'تم',
+      lockedIntro:
+        'المزامنة مفعّلة لهذا الحساب. افتحها على هذا الحاسوب بعبارة المرور وSecret Key من حقيبة الطوارئ.',
+      recoveryIntro:
+        'يفتح مفتاح الاسترداد مفاتيح الحساب. اختر عبارة مرور جديدة: ستحصل على Secret Key جديد في مجموعة طوارئ جديدة، وستطلبه حواسيبك الأخرى عند فتح قفلها في المرة القادمة.',
+      newPassphrase: 'عبارة مرور جديدة',
+      currentPassphrase: 'عبارة المرور الحالية',
+      changePassphrase: 'تغيير عبارة المرور…',
+      changeButton: 'تغيير عبارة المرور',
+      changeHint:
+        'تبقى بياناتك المتزامنة كما هي، ويظل Secret Key ومفتاح الاسترداد صالحين. ستطلب الحواسيب الأخرى عبارة المرور الجديدة عند فتح قفلها في المرة القادمة.',
+      changed: 'تم تغيير عبارة المرور.',
+      resetButton: 'فتح القفل وتعيين عبارة المرور',
+      lostBoth: 'فقدت الاثنين؟',
+      lostBothText:
+        'من دون عبارة المرور وSecret Key، أو مفتاح الاسترداد، لا يستطيع أحد فتح البيانات المتزامنة، ولا davish.app أيضًا: فهي مشفّرة بمفاتيح لم يملكها أحد غيرك، ولا توجد إعادة تعيين تستعيدها.',
+      lostBothHere:
+        'يبقى كل ما على هذا الحاسوب كما هو، ويواصل أي حاسوب ما زال قفله مفتوحًا المزامنة.',
+      rekeyedIntro:
+        'تغيّرت مفاتيح الحساب على حاسوب آخر. أدخل عبارة المرور وSecret Key الجديد من مجموعة الطوارئ الجديدة لمتابعة المزامنة على هذا الحاسوب.',
+      unlock: 'فتح القفل',
+      useRecovery: 'استخدام مفتاح الاسترداد',
+      usePassphrase: 'استخدام عبارة المرور وSecret Key',
+      unlocked: 'المزامنة مفتوحة على هذا الحاسوب.',
+      unlockedHint: 'اربط هذا الحاسوب أدناه لدمج بياناته مع الحساب.',
+      fileHead: 'حقيبة طوارئ Davish',
+      fileMade: (date: string, email: string) => `أُنشئت في ${date} لـ ${email}`,
+      fileKeep:
+        'احفظ هذا الملف في مكان آمن خارج حاسوبك. أي شخص يملك هذا Secret Key وعبارة مرورك، أو يملك مفتاح الاسترداد، يستطيع فتح بياناتك المتزامنة.',
+      errors: {
+        passphrase_short: 'تحتاج عبارة المرور إلى 10 أحرف على الأقل.',
+        passphrase_common: 'عبارة المرور هذه شائعة جدًا. اختر عبارة خاصة بك.',
+        keys_exist: 'فُعّلت المزامنة من حاسوب آخر. افتحها بحقيبة الطوارئ.',
+        wrong_unlock: 'عبارة المرور أو Secret Key أو مفتاح الاسترداد غير صحيح.',
+        key_typo: 'لم يُكتب المفتاح بشكل صحيح. تحقّق من كل حرف.',
+        key_changed:
+          'مفتاح الحساب يختلف عمّا رآه هذا الحاسوب من قبل، لذا أوقف Davish المزامنة. تحقّق من حاسوب آخر لديك.',
+        new_epoch:
+          'تغيّرت مفاتيح الحساب أكثر من مرة منذ آخر مزامنة لهذا الحاسوب، لذا لا يستطيع التحقق منها. سجّل خروج هذا الحاسوب ثم سجّل دخوله مجددًا، ثم افتح قفله بمجموعة الطوارئ.',
+        secret_key_needed:
+          'لا يحتفظ هذا الحاسوب بأي Secret Key. اكتب المفتاح الموجود في مجموعة الطوارئ.',
+        not_unlocked: 'افتح قفل المزامنة على هذا الحاسوب أولًا.',
+        record_unreadable: 'أحد سجلات الحساب لا يُفتح بمفتاحه، لذا لم تُغيَّر المفاتيح.',
+        rekeyed_elsewhere: 'تغيّرت المفاتيح للتو على حاسوب آخر. افتح قفل المزامنة بها أولًا.',
+        revoke_self: 'لإزالة هذا الحاسوب من الحساب، سجّل الخروج.',
+        keys_busy: 'تغيّرت مفاتيح الحساب في الأثناء على حاسوب آخر. حاول مرة أخرى.',
+      },
+    },
+    deviceList: {
+      title: 'الأجهزة',
+      thisComputer: 'هذا الحاسوب',
+      lastSeen: (when: string) => `آخر ظهور ${when}`,
+      revoked: 'تم تسجيل الخروج',
+      revoke: 'تسجيل الخروج…',
+      none: 'لا توجد أجهزة.',
+      confirmTitle: (name: string) => `تسجيل خروج «${name}»؟`,
+      confirmEffect: (name: string) =>
+        `يُسجَّل خروج «${name}» من الحساب فورًا ويتوقف عن المزامنة. يحتفظ بالخوادم والإعدادات والأوامر المحفوظة التي لديه: لا يُحذف شيء من ذلك الحاسوب.`,
+      confirmRekey:
+        'بعد ذلك يمكنك تغيير مفاتيح الحساب كي لا يستطيع قراءة أي شيء يُزامَن من ذلك الحين.',
+      confirmRekeyLocked:
+        'لمنعه من قراءة ما يُزامَن من ذلك الحين، افتح قفل المزامنة على هذا الحاسوب وغيّر مفاتيح الحساب.',
+      confirmButton: 'سجّل خروجه',
+      rekeyHint: 'المفاتيح الجديدة تمنع الحاسوب الذي سُجّل خروجه من قراءة ما يُزامَن لاحقًا.',
+      rekeyOpen: 'تغيير المفاتيح…',
+      rekeyTitle: 'تغيير مفاتيح الحساب',
+      rekeyAfterRevoke: (name: string) =>
+        `سُجّل خروج «${name}». غيّر المفاتيح الآن كي لا يستطيع قراءة ما يُزامَن من الآن فصاعدًا.`,
+      rekeyEffect:
+        'يُعاد تشفير كل السجلات بمفاتيح جديدة. تحصل على Secret Key جديد ومفتاح استرداد جديد، ويتوقف القديمان عن العمل؛ ستطلب حواسيبك الأخرى عبارة المرور وSecret Key الجديد مرة واحدة. الحاسوب الذي سُجّل خروجه يحتفظ بما نزّله من قبل.',
+      rekeyButton: 'تغيير المفاتيح',
+      rekeyLater: 'لاحقًا',
+      rekeyKitIntro:
+        'يظهر مرة واحدة. المفتاحان جديدان: استبدل مجموعة الطوارئ القديمة بهذه، واستخدم Secret Key هذا على حواسيبك الأخرى.',
+      newTitle: (name: string) => `سجّل حاسوب جديد الدخول: ${name}`,
+      newBody: 'إن لم تكن أنت، فسجّل خروجه من الإعدادات ← الحساب وغيّر مفاتيح الحساب.',
+    },
+    link: {
+      title: 'هذا الحاسوب والحساب',
+      intro:
+        'الربط يدمج ما على هذا الحاسوب مع الحساب. يعرض Davish كل تغيير أولًا، ويحفظ نسخة احتياطية من خوادم هذا الحاسوب وإعداداته قبل أن يكتب أي شيء.',
+      start: 'ربط هذا الحاسوب…',
+      checking: 'جارٍ قراءة الحساب…',
+      linkedTo: (email: string) => `هذا الحاسوب مرتبط بـ ${email}.`,
+      linkedHint: 'يتزامن هذا الحاسوب مع الحساب في الخلفية.',
+      unfinished: (email: string) => `لم يكتمل ربط مع ${email}.`,
+      unfinishedHint: 'تابع لإكماله، أو ألغِه: ما كتبه هنا يبقى، وتُحفظ نسخته الاحتياطية.',
+      resume: 'متابعة',
+      cancelLink: 'إلغاء الربط',
+      previewTitle: 'ما الذي سيفعله الربط',
+      otherAccount: (before: string, now: string) =>
+        `كان هذا الحاسوب مرتبطًا بـ ${before} من قبل. الربط بـ ${now} يدمج بيانات هذا الحاسوب في ذلك الحساب أيضًا.`,
+      otherAccountConfirm: 'نعم، اربطه بهذا الحساب',
+      upload: 'على هذا الحاسوب فقط: سيُرفع',
+      add: 'في الحساب فقط: سيُضاف هنا',
+      differ: 'موجود في الطرفين لكنه مختلف: يُعتمد التعديل الأحدث',
+      same: 'متطابق بالفعل',
+      kept: 'يبقى على هذا الحاسوب ولا يُرفع',
+      keptDeleted: 'حُذف في الحساب',
+      keptInvalid: 'لا تستطيع الأجهزة الأخرى قراءته',
+      newerHere: 'أحدث هنا',
+      newerAccount: 'أحدث في الحساب',
+      unreadable: (n: number) =>
+        n === 1
+          ? 'تعذّرت قراءة عنصر واحد في الحساب ويبقى هناك دون تغيير.'
+          : `تعذّرت قراءة ${n} عناصر في الحساب وتبقى هناك دون تغيير.`,
+      pairsTitle: 'على الأرجح الخادم نفسه',
+      pairsHint:
+        'المضيف والمستخدم والمنفذ نفسها تحت اسمين. الدمج يُبقي نسخة الحساب وينقل إليها كلمات المرور المحفوظة وإعدادات هذا الحاسوب.',
+      join: 'دمج',
+      keepBoth: 'الإبقاء على الاثنين',
+      nothing: 'لا شيء للتغيير: هذا الحاسوب والحساب متطابقان بالفعل.',
+      types: { server: 'خادم', setting: 'إعداد', snippet: 'أمر محفوظ' },
+      merge: 'ربط',
+      working: 'جارٍ الربط…',
+      result: (uploaded: number, added: number, updated: number, joined: number) =>
+        `تم الربط: ${uploaded} مرفوعة، ${added} مضافة، ${updated} محدّثة، ${joined} مدموجة.`,
+      notJoined: 'بقيت هذه خادمين منفصلين لأن كلمات المرور المحفوظة مختلفة أو فشلت سلسلة المفاتيح:',
+      restart: 'أعد تشغيل Davish لتستخدم كل النوافذ الخوادم المدموجة.',
+      restartNow: 'إعادة التشغيل الآن',
+      backups: 'نسخ احتياطية من قبل الربط',
+      restore: 'استعادة…',
+      restoreTitle: (when: string) => `استعادة النسخة الاحتياطية من ${when}`,
+      restoreHint: 'يتغيّر هذا الحاسوب فقط. يحتفظ الحساب بكل شيء.',
+      restoreRemove: 'يُزال من هذا الحاسوب',
+      restoreSecrets: 'مع كلمات المرور المحفوظة',
+      restoreAdd: 'يُعاد',
+      restoreChange: 'يُرجَع كما كان',
+      restoreSettings: (n: number) =>
+        n === 1 ? 'إعداد واحد يُرجَع كما كان' : `${n} إعدادات تُرجَع كما كانت`,
+      restoreNothing: 'هذه النسخة تطابق الحاسوب الآن: لا شيء لاستعادته.',
+      restoreApply: 'استعادة',
+      restored: 'تمت الاستعادة.',
+      historyTitle: 'نسخ استبدلتها المزامنة',
+      historyHint:
+        'عندما غيّر هذا الحاسوب وحاسوب آخر الشيء نفسه، احتُفظ بالتغيير الأحدث؛ والنسخة الأخرى تبقى هنا 30 يومًا.',
+      historyHere: 'نسخة هذا الحاسوب',
+      historyAccount: 'نسخة الحساب',
+      historyConfirm: (name: string) =>
+        `إعادة هذه النسخة من ${name} إلى هذا الحاسوب؟ ستحل محل الحالية، وسترسلها المزامنة إلى حواسيبك الأخرى.`,
+      historyRestored: 'تمت الاستعادة؛ سترسلها المزامنة.',
+      deletedTitle: (n: number) => `حذفت المزامنة ${n}`,
+      undo: 'تراجع',
+      undoFailed: 'تعذّر التراجع',
+      heldIncomingTitle: (n: number) => `محذوفة في الحساب: ${n}`,
+      heldIncomingHint: 'حذفها حاسوب آخر وما زالت هنا. لا تحذف المزامنة هذا العدد إلا بموافقتك.',
+      heldOutgoingTitle: (n: number) => `لم تعد على هذا الحاسوب: ${n}`,
+      heldOutgoingHint:
+        'لم تعد هنا لكنها ما زالت في الحساب. لا تحذف المزامنة هذا العدد على حواسيبك الأخرى إلا بموافقتك.',
+      keepThem: 'الإبقاء عليها',
+      putBack: 'إعادتها إلى هنا',
+      deleteHere: (n: number) => `حذف ${n} هنا`,
+      deleteEverywhere: (n: number) => `حذف ${n} في كل مكان`,
+      heldDeleted: 'تم الحذف.',
+      heldChanged:
+        'وصلت عمليات حذف أخرى أثناء فتح هذه القائمة، لذا لم يُنفَّذ شيء. راجع القائمة مرة أخرى.',
+      heldKept: 'تم الإبقاء عليها؛ سترسلها المزامنة من جديد.',
+      outboxOpen: 'عرض ما سيُرسل…',
+      outboxTitle: 'ما ترسله المزامنة',
+      outboxHint:
+        'هذا كل ما يستلمه الخادم: معرّفات السجلات والإصدارات والأحجام ونص مشفّر لا يستطيع قراءته. العمود الأخير هو العنصر على هذا الحاسوب، معروض لتقارن به؛ ولا يُرسل أبدًا. كل إرسال يعيد التشفير بعشوائية جديدة، لذا يختلف النص المشفّر الذي تنسخه عمّا يُرسل.',
+      outboxNext: (n: number) => `الدفعة التالية: ${n}`,
+      outboxNothing: 'لا شيء ينتظر الإرسال.',
+      outboxRecord: 'السجل',
+      outboxVersion: 'الإصدار',
+      outboxSize: 'الحجم',
+      outboxCiphertext: 'النص المشفّر (البداية)',
+      outboxPlain: 'على هذا الحاسوب (لا يُرسل)',
+      outboxDeletion: 'حذف',
+      outboxCopy: 'نسخ JSON الدفعة',
+      outboxCopied: 'تم النسخ',
+      outboxLast: (when: string) => `آخر دفعة قبلها الخادم، ${when}`,
+      errors: {
+        changed: 'تغيّر الحساب أو هذا الحاسوب منذ المعاينة. هذه هي المعاينة الجديدة.',
+        other_account: 'أكّد الربط بهذا الحساب أولًا.',
+        undecided: 'اختر دمج أو الإبقاء على الاثنين لكل زوج.',
+        other_link: 'لم يكتمل ربط مع حساب آخر. ألغِه أولًا.',
+        busy: 'ظل الحساب يتغيّر أثناء الرفع. كل ما تم يبقى محفوظًا: حاول مرة أخرى بعد قليل.',
+        nothing_to_resume: 'لا يوجد ربط لمتابعته.',
+        no_backup: 'تلك النسخة الاحتياطية لم تعد موجودة.',
+        keys_not_held: 'افتح قفل المزامنة على هذا الحاسوب أولًا.',
+        failed: 'توقف الربط لأنه تعذّرت قراءة بيانات هذا الحاسوب أو كتابتها. السجل فيه التفاصيل.',
+      },
+    },
+    errors: {
+      denied: 'رُفض تسجيل الدخول على davish.app.',
+      expired: 'انتهت صلاحية الرمز. سجّل الدخول مجددًا.',
+      signed_out: 'سُجّل خروج هذا الحاسوب من davish.app. سجّل الدخول مجددًا.',
+      network: 'تعذّر الوصول إلى davish.app. تحقّق من الاتصال وحاول مجددًا.',
+      bad_server: 'أرسل davish.app ردًّا غير متوقع، لذا توقّف Davish.',
+      rate_limited: 'محاولات كثيرة جدًا. انتظر قليلًا ثم حاول مجددًا.',
+    },
+  },
   settings: {
     general: 'عام',
+    keyboard: 'لوحة المفاتيح',
     security: 'الأمان',
     account: 'الحساب',
     accountHint: 'الملف الشخصي وقفل التطبيق',
@@ -2251,6 +2943,9 @@ const ar = {
     profileHint: 'يُحفظ اسمك وصورتك على هذا الجهاز، ويظهران في الإعدادات وعلى شاشة القفل.',
     about: 'حول Davish',
     license: 'مفتوح المصدر بترخيص GPL-3.0.',
+    support: 'ادعم Davish',
+    supportHint: 'إن كان Davish مفيدًا لك، يمكنك دعمه عبر GitHub Sponsors.',
+    supportButton: 'ادعم…',
     lockMoved: isMac
       ? 'تجد كلمة مرور قفل التطبيق وTouch ID في قسم «الحساب».'
       : 'تجد كلمة مرور قفل التطبيق في قسم «الحساب».',
@@ -2279,6 +2974,7 @@ const ar = {
       ko: '한국어',
       fr: 'Français',
       ar: 'العربية',
+      pt: 'Português (Brasil)',
     },
     langRestart:
       'سيُعاد تشغيل Davish، وستتوقف جلسات الطرفية وعمليات النقل الجارية، ثم يُعاد الاتصال بالخوادم تلقائيًا.',
@@ -2349,6 +3045,20 @@ const ar = {
     wallpaperDimHint: 'يعتّم الصورة لتظل الأيقونات والنصوص واضحة.',
     wallpaperHidden: 'يخفي الوضع الحالي الصورة. فعّل «صورة الخلفية» من قسم الأداء.',
     menubar: 'شريط القوائم',
+    mascotTitle: 'تميمة الحمل',
+    mascotHint:
+      'شخصية صغيرة في شريط القوائم يتغير تعبيرها حسب حمل كل قراءة. عند الإيقاف تعود الحلقات.',
+    reorder: 'اسحب لتغيير الترتيب',
+    mascotPick: 'اختر تميمة',
+    mascotOff: 'إيقاف',
+    mascotNames: {
+      cat: 'قطة',
+      chick: 'كتكوت',
+      frog: 'ضفدع',
+      dracula: 'دراكولا',
+      owl: 'بومة',
+      penguin: 'بطريق',
+    },
     menubarStats: 'القراءات في شريط القوائم',
     menubarStatsHint:
       'مرّر المؤشر فوق قراءة لعرض آخر 15 دقيقة. يظهر معالج الرسومات وذاكرة التبديل إذا كانا متوفرين على الخادم.',
@@ -2385,8 +3095,12 @@ const ar = {
     editorIndents: { '2': 'مسافتان', '4': '4 مسافات', tab: 'محرف جدولة' },
     termFont: 'الخط',
     termFontHint:
-      'استخدم خطًا مثبّتًا على هذا الجهاز للطرفية فقط. اترك الحقل فارغًا لاستخدام الخط ثابت العرض أدناه.',
+      'استخدم خطًا مثبّتًا على هذا الجهاز للطرفية فقط. اترك الحقل فارغًا لاستخدام الخط ثابت العرض من المظهر.',
     termFontPlaceholder: 'افتراضي',
+    systemFont: 'خط مثبّت',
+    systemFontHint:
+      'خط مثبّت على هذا الجهاز للنص ثابت العرض في الطرفية والمحرّر والسجلات. اتركه فارغًا لاستخدام خط النظام الافتراضي.',
+    systemFontPlaceholder: 'خط النظام الافتراضي',
     termCursor: 'المؤشر',
     termCursors: { bar: 'عمودي', block: 'حظر', underline: 'خط سفلي' },
     termBlink: 'وميض المؤشر',
@@ -2407,6 +3121,9 @@ const ar = {
       'موجّه Powerline لـ Bash على الخوادم ولـ Bash وZsh على هذا الحاسوب، يعرض المجلد وفرع Git ورمز الخروج ووقت التشغيل. يسري على التبويبات الجديدة ويعمل دون تثبيت شيء على الخادم.',
     gpu: 'تسريع معالج الرسومات',
     gpuHint: 'يستخدم WebGL لتسريع رسم المخرجات الكبيرة. تصبح خلفية الطرفية مصمتة.',
+    rightClickActs: 'النقر بالزر الأيمن ينسخ أو يلصق',
+    rightClickActsHint:
+      'ينسخ النقر بالزر الأيمن التحديد، أو يلصق عند عدم وجود تحديد، بدل فتح القائمة. اضغط Ctrl أو Alt لعرض القائمة.',
     termSolid: 'خلفية مصمتة',
     termSolidHint:
       'يرسم الطرفية بلون مصمت بدل الزجاج المصنفر. يُفعّل دائمًا مع تسريع الرسومات أو الألوان المصمتة في الأداء أو أي نظام ألوان غير Davish.',
@@ -2456,6 +3173,12 @@ const ar = {
       'يتحقق من GitHub Releases عند فتح التطبيق وكل 6 ساعات. هذا هو اتصاله الوحيد بالإنترنت إلى جانب SSH، ولا يرسل بيانات شخصية.',
     version: (v: string) => `Davish ${v}`,
     checkNow: 'التحقّق الآن',
+    gitAvatars: 'صور مؤلفي Git',
+    gitAvatarsHint:
+      'يحمّل صور مؤلفي الإيداعات وحسابك على GitHub من GitHub وGravatar، فيريان اسم حساب GitHub أو بصمة البريد الإلكتروني. عند الإيقاف يعرض Git الأحرف الأولى ولا يتصل Davish بهما.',
+    accountFeatures: 'المزامنة بين الأجهزة',
+    accountFeaturesHint:
+      'الخوادم والإعدادات والأوامر المحفوظة، بتشفير من طرف إلى طرف. عند الإيقاف لا يتصل Davish بـ davish.app.',
     lockAfters: { 0: 'أبدًا', 5: '5 دقائق', 15: '15 دقيقة', 30: '30 دقيقة', 60: 'ساعة واحدة' },
     sudoPrompt: 'إدخال كلمات مرور sudo في Davish',
     sudoPromptHint:
@@ -2482,6 +3205,39 @@ const ar = {
     minute: 'د',
   },
   monitor: {
+    readme: {
+      open: 'README…',
+      title: (name: string) => `README للخادم ${name}`,
+      intro:
+        'يُكتب مما يقرؤه Davish الآن على الخادم، للقراءة فقط. وفي آخره ملاحظاتك من إعدادات الخادم. تُظهر مهام cron اسم البرنامج فقط، ولا تُظهر وسائطه أبدًا.',
+      reading: 'جارٍ قراءة الخادم…',
+      again: 'قراءة مرة أخرى',
+      copy: 'نسخ',
+      copied: 'تم النسخ',
+      copyFailed: 'تعذر النسخ',
+      save: 'حفظ…',
+      saveTitle: 'حفظ README',
+      saved: (path: string) => `حُفظ في ${path}`,
+      words: {
+        generated: (date: string) => `كتبه Davish في ${date}`,
+        system: 'النظام',
+        websites: 'المواقع',
+        services: 'الخدمات',
+        containers: 'الحاويات',
+        ports: 'المنافذ المفتوحة',
+        cron: 'المهام المجدولة',
+        notes: 'ملاحظات',
+        notesEmpty: 'لا ملاحظات بعد: أضفها في إعدادات الخادم.',
+        none: 'لا شيء.',
+        unreadable: (why: string) => `تعذرت القراءة: ${why}`,
+        https: (until: string) => `HTTPS، الشهادة حتى ${until}`,
+        httpsNoDate: 'HTTPS',
+        httpOnly: 'HTTP فقط',
+        disabled: 'معطّل',
+        publicPort: 'مفتوح على الإنترنت',
+        threads: (n: number) => `${n} خيوط`,
+      },
+    },
     sections: 'أقسام المراقبة',
     overview: 'نظرة عامة',
     processes: 'العمليات',
@@ -2730,6 +3486,9 @@ const ar = {
     refreshLog: 'تحديث السجل',
   },
   docker: {
+    runtime: {
+      label: 'محرك الحاويات',
+    },
     justNow: 'الآن',
     ago: (n: number, unit: AgoUnit, about: boolean) =>
       `${about ? 'نحو ' : ''}${relativeTime.format(-n, unit)}`,
@@ -2946,6 +3705,7 @@ const ar = {
     } as Record<string, string>,
     cpu: 'CPU',
     memory: 'الذاكرة',
+    publish: (port: number) => `نشر :${port} على نطاق مع HTTPS…`,
     ports: 'المنافذ',
     mounts: 'نقاط التركيب',
     error: 'خطأ Docker',
@@ -2987,6 +3747,80 @@ const ar = {
     logLoading: 'جارٍ قراءة السجل…',
     refreshLog: 'تحديث السجل',
     stderr: 'stderr',
+  },
+  ollama: {
+    title: 'Ollama',
+    offline: 'اتصل بالخادم لإدارة نماذج Ollama عليه.',
+    finding: 'جارٍ البحث عن Ollama على الخادم…',
+    instances: 'النسخ',
+    findAgain: 'ابحث مجددًا',
+    add: 'أضف نسخة…',
+    addTitle: 'إضافة نسخة Ollama',
+    addHint:
+      'العنوان الذي يصل منه الخادم إلى Ollama: ‏127.0.0.1 لنسخة على الخادم نفسه أو منفذ تنشره حاوية، أو عنوان جهاز آخر في شبكته.',
+    host: 'المضيف',
+    port: 'المنفذ',
+    addButton: 'إضافة',
+    testing: 'جارٍ التحقق…',
+    added: (v: string) => `يجيب Ollama ${v} على هذا العنوان.`,
+    remove: 'إزالة من القائمة',
+    source: { container: 'حاوية', host: 'على الخادم', manual: 'مضافة يدويًا' },
+    none: 'لم يُعثر على Ollama على هذا الخادم.',
+    noneHint:
+      'بحث Davish عن حاويات من صورة ollama وعن عملية ollama. إن كانت نسختك تستمع في مكان آخر فأضفها بمنفذها.',
+    dockerPassword: 'يحتاج Docker إلى sudo على هذا الخادم، لذا لم يُبحث في الحاويات.',
+    dockerError: 'لم يستجب Docker، لذا لم يُبحث في الحاويات.',
+    dockerSudo: 'ابحث في الحاويات باستخدام sudo…',
+    dockerDenied:
+      'لا يستطيع مستخدم SSH هذا استخدام Docker، لذا لم يُبحث في الحاويات. أضف الحاوية بالمنفذ الذي تنشره.',
+    tabs: { models: 'النماذج', playground: 'ساحة التجربة' },
+    loading: 'جارٍ قراءة النماذج…',
+    count: (n: number, size: string) => `${n} نماذج · ${size}`,
+    cols: {
+      name: 'الاسم',
+      size: 'الحجم',
+      params: 'المعاملات',
+      quant: 'التكميم',
+      modified: 'التعديل',
+      loaded: 'في الذاكرة',
+    },
+    noModels: 'لا توجد نماذج بعد.',
+    noModelsHint: 'نزّل نموذجًا باسمه من ollama.com/library، مثل llama3.2:3b.',
+    pull: 'تنزيل نموذج…',
+    pullTitle: 'تنزيل نموذج',
+    pullName: 'اسم النموذج',
+    pullHint:
+      'الاسم كما يكتبه ollama.com/library. يجري التنزيل على الخادم ويستمر عند إغلاق هذه النافذة.',
+    pullButton: 'تنزيل',
+    cancelPull: 'أوقف التنزيل',
+    pullAgain: 'نزّل مجددًا',
+    dismiss: 'إخفاء',
+    starting: 'جارٍ البدء…',
+    pulled: (m: string) => `${m} جاهز.`,
+    update: 'تحديث',
+    updateTitle: (m: string) => `تحديث ${m}؟`,
+    updateBody:
+      'ينزّل أحدث إصدار من هذا النموذج من ollama.com ويستبدل المثبّت، ثم يحذف Ollama الملفات القديمة. الطلب المرسل من الخادم:',
+    delete: 'حذف',
+    deleteTitle: (m: string) => `حذف ${m}؟`,
+    deleteBody:
+      'يحذف النموذج وملفاته من Ollama هذا. نزّله مجددًا لاستعادته. الطلب المرسل من الخادم:',
+    deleted: (m: string) => `حُذف ${m}.`,
+    model: 'النموذج',
+    newChat: 'محادثة جديدة',
+    send: 'إرسال',
+    stop: 'إيقاف',
+    placeholder: 'رسالة… (Enter للإرسال، Shift+Enter لسطر جديد)',
+    loadingModel: 'جارٍ تحميل النموذج…',
+    stopped: 'أُوقف',
+    thinking: 'التفكير',
+    tokensPerSecond: (n: string) => `${n} رمز/ث`,
+    you: 'أنت',
+    chatEmpty: 'اسأل النموذج أي شيء. لا يُحفظ شيء، والمحادثة الجديدة تبدأ من الصفر.',
+    noModelsChat: 'نزّل نموذجًا أولًا من النماذج.',
+    helpLink: 'كيف يصل Davish إلى Ollama؟',
+    helpBody:
+      'عبر اتصال SSH الخاص بك: يفتح Davish قناة إلى منفذ النسخة كما يراه الخادم، كما يفعل النفق، لكن دون فتح منفذ على هذا الجهاز. لا يُثبَّت شيء على الخادم ولا يستمع شيء هنا. البحث يقرأ فقط: العمليات، ووحدة systemd المسماة ollama، وdocker inspect. يُسجَّل التنزيل والحذف في سجل الأوامر كأمر curl يفعل الشيء نفسه من الخادم.',
   },
   database: {
     title: 'قواعد البيانات',
@@ -3037,6 +3871,54 @@ const ar = {
     collections: (n: number) => `${n} ${n === 1 ? 'مجموعة' : 'مجموعات'}`,
     noDumpsMongo: 'لا توجد نسخ في ~/db-backups بعد. اكتب مسار ملف بامتداد .archive.gz.',
     find: 'بحث',
+    layout: {
+      filter: 'تصفية الجداول',
+      pick: 'اختر قاعدة بيانات من القائمة الجانبية.',
+      more: 'إجراءات أخرى',
+      missing: 'غير مثبّت',
+      root: 'يحتاج إلى root',
+      failed: 'تعذّرت القراءة',
+    },
+    export: {
+      button: 'تصدير…',
+      title: (t: string) => `تصدير ${t}`,
+      format: 'الصيغة',
+      formats: {
+        csv: { label: 'CSV', hint: 'مع صف عناوين، لـ Excel أو Numbers أو Google Sheets.' },
+        json: { label: 'JSON', hint: 'مصفوفة كائنات، كائن لكل صف.' },
+        xml: { label: 'XML', hint: 'عنصر <row> لكل صف و<column> لكل قيمة.' },
+        sql: { label: 'SQL INSERT', hint: 'عبارات تُحمِّل الصفوف في المحرك نفسه.' },
+      },
+      note: 'يقرأ Davish الجدول كاملًا بالترتيب المعروض (ومع عامل التصفية في SQLite)، للقراءة فقط، 1,000 صف في كل مرة، ويحفظه على هذا الحاسوب. يتوقف عند 1,000,000 صف أو 500 ميغابايت. قد تُفقد الصفوف التي تتغير أثناء التصدير أو تتكرر.',
+      noteServer:
+        'يقرأ Davish الجدول كاملًا بالترتيب المعروض (ومع عامل التصفية في SQLite)، للقراءة فقط، 1,000 صف في كل مرة، ويكتبه في ملف جديد على الخادم. يتوقف عند 1,000,000 صف أو 500 ميغابايت. قد تُفقد الصفوف التي تتغير أثناء التصدير أو تتكرر.',
+      private: 'يحتوي الملف على بيانات الجدول كما هي، من دون تشفير.',
+      save: 'تصدير…',
+      saveTitle: 'حفظ ملف التصدير',
+      running: (n: number) => `كُتب ${n.toLocaleString()} صف…`,
+      stop: 'إيقاف',
+      done: (n: number, path: string) => `صُدِّر ${n.toLocaleString()} صف إلى ${path}.`,
+      capped: 'توقف عند الحد، لذا يحتوي الملف على الصفوف الأولى فقط.',
+      canceled: 'أُوقف التصدير؛ لم يُكتب أي ملف.',
+      where: 'الحفظ في',
+      here: 'هذا الحاسوب',
+      server: 'الخادم',
+      serverPath: 'الملف على الخادم',
+      serverPrivate:
+        'يحوي الملف بيانات الجدول كما هي دون تشفير، ولا يقرؤه إلا مستخدم SSH الخاص بك. لا يستبدل Davish أي ملف موجود.',
+      savedServer: (n: number, size: string) =>
+        `حُفظ ${n.toLocaleString()} صفًا (${size}) على الخادم:`,
+      showFiles: 'إظهار في الملفات',
+      openEditor: 'فتح في المحرر',
+      saveServer: 'تصدير',
+      finished: 'اكتمل التصدير',
+      saved: (n: number, size: string) =>
+        `حُفظ ${n.toLocaleString()} صفًا (${size}) على هذا الحاسوب:`,
+      view: 'عرض الملف',
+      close: 'إغلاق',
+      back: 'رجوع',
+      truncated: (size: string) => `يُعرض أول الملف فقط؛ حجمه الكامل ${size}.`,
+    },
     mongo: {
       needsAuth: 'المصادقة مفعّلة في MongoDB. سجّل الدخول بحساب MongoDB لعرض قواعده.',
       login: 'تسجيل الدخول إلى MongoDB…',
@@ -3084,6 +3966,22 @@ const ar = {
       added: 'أُضيف',
       noSqlite3: 'لا يتوفر sqlite3 على الخادم. ثبّته لفتح ملفات SQLite:',
     },
+    plan: {
+      replaced: 'تُستبدل (تُحذف ثم تُكتب من جديد من ملف التفريغ):',
+      clash:
+        'موجودة بالفعل في قاعدة البيانات: تتوقف الاستعادة عند أولها، بعد تحميل ما يسبقه في ملف التفريغ:',
+      added: 'تُضاف:',
+      kept: 'غير موجودة في ملف التفريغ، تبقى كما هي:',
+      none: 'لا يذكر ملف التفريغ أي جدول من قاعدة البيانات هذه.',
+      unknown: (why: string) => `لم يستطع Davish معرفة الجداول التي تغيّرها هذه الاستعادة: ${why}`,
+    },
+    tables: {
+      adminNote: (client: string) =>
+        `يقرأ Davish هذه بالطريقة التي يسرد بها قواعد البيانات: بصلاحياتك، أو عبر ${client} عندما لا ينجح غير ذلك. لا يُغيَّر شيء.`,
+      none: 'لا توجد جداول.',
+      view: 'عرض',
+      rows: (n: number) => `نحو ${n.toLocaleString()} صف`,
+    },
     sqlite: {
       title: 'SQLite',
       add: 'إضافة ملف…',
@@ -3102,8 +4000,6 @@ const ar = {
       noBackups: 'لا توجد نسخ احتياطية في ~/db-backups بعد. أنشئ نسخة أولًا.',
       toTerminal: 'الكتابة في الطرفية',
       remove: 'إزالة من القائمة',
-      view: 'عرض الصفوف',
-      back: 'رجوع',
       prev: 'الـ100 صف السابقة',
       next: 'الـ100 صف التالية',
       range: (a: number, b: number, n: number) =>
@@ -3181,6 +4077,10 @@ const ar = {
     uninstall: 'إزالة كل شيء…',
   },
   snippets: {
+    multilineTitle: 'هذا الأمر أكثر من سطر واحد',
+    multilineBody:
+      'الصدفة التي لا تدعم bracketed paste (sh وdash وإصدار bash قديم) تنفّذ كل سطر فور قراءة فاصل السطر، لذا قد تُنفَّذ هذه الأسطر دون أن تضغط Enter. هذا ما سيُكتب:',
+    multilineInsert: 'اكتبه',
     search: 'ابحث في الأوامر المحفوظة',
     add: 'أمر جديد',
     empty: 'لا توجد أوامر محفوظة بعد',
@@ -3214,7 +4114,9 @@ const ar = {
     keepTitle: 'حفظ كأمر',
     pickPlaceholder: 'ابحث بالاسم أو الأمر أو الوسم',
     pickEmpty: (keys: string) =>
-      `لا توجد أوامر محفوظة بعد. حدّد أمرًا في الطرفية واضغط ${keys} لحفظه.`,
+      keys
+        ? `لا توجد أوامر محفوظة بعد. حدّد أمرًا في الطرفية واضغط ${keys} لحفظه.`
+        : 'لا توجد أوامر محفوظة بعد. حدّد أمرًا في الطرفية ثم اختر الطرفية ← حفظ التحديد كأمر.',
     pickHint: (copy: string) =>
       `↑↓ اختيار · Enter يكتبه في سطر الأوامر دون تشغيله · ${copy} نسخ · Esc إغلاق`,
     fillTitle: (name: string) => `املأ «${name}»`,
@@ -3271,6 +4173,7 @@ const ar = {
       files: 'الملفات',
       editor: 'المحرّر',
       shortcut: 'Shortcut',
+      ollama: 'Ollama',
     } as Record<string, string>,
   },
   cron: {
@@ -3386,11 +4289,20 @@ const ar = {
     offline: 'الخادم غير متصل',
     offlineHint: 'اتصل بالخادم لإدارة Nginx.',
     container: {
-      title: (n: number) =>
-        n === 1 ? 'يعمل Nginx في حاوية Docker' : 'يعمل Nginx في حاويات Docker',
-      body: 'يدير تطبيق Nginx نسخة nginx مثبتة على الخادم نفسه، ولا توجد نسخة كهذه هنا. تثبيت واحدة قد يشغّل nginx ثانيًا ينافس Docker على المنفذين 80 و443. أدِر هذه النسخة من تطبيق Docker.',
+      section: (n: number) => (n === 1 ? 'حاوية' : 'حاويات'),
       open: 'افتح في Docker',
       installAnyway: 'تثبيت Nginx على الخادم رغم ذلك',
+      onServer: 'على الخادم:',
+      showFile: 'عرض الملف',
+      readOnly: (c: string) => `للقراءة فقط، من الحاوية ${c}.`,
+      notes: {
+        inside:
+          'هذا الملف موجود داخل الحاوية فقط، لذا يضيع أي تعديل عليه عند إعادة إنشاء الحاوية. يُعرض للقراءة فقط؛ لتعديله، اربطه من الخادم.',
+        fileMount:
+          'هذا الملف مربوط وحده من الخادم. يحفظه المحرّر كملف جديد لا تراه الحاوية إلا بعد إعادة تشغيلها: أعد تشغيلها من Docker بعد الحفظ.',
+        managed:
+          'يكتب nginx-proxy-manager هذا الملف من إعداداته ويستبدل أي تعديل عليه. عدّل المضيف من واجهة الويب الخاصة به.',
+      },
     },
     noMatch: 'لا توجد مواقع مطابقة.',
     noSelection: 'اختر موقعًا لعرض تفاصيله',
@@ -3458,6 +4370,31 @@ const ar = {
       testFailed: 'فشل nginx -t فأُعيد الملف السابق. مخرجات Nginx:',
       done: (n: string) => `عُدّل ${n} وأُعيد تحميل Nginx.`,
     },
+    renew: {
+      title: 'التجديد التلقائي لـ HTTPS',
+      on: 'مفعّل',
+      off: 'غير مفعّل',
+      unknown: 'غير معروف',
+      timer: (unit: string) =>
+        `تتجدد شهادات Let’s Encrypt تلقائيًا: يشغّل المؤقت ${unit} الأمر certbot renew مرتين يوميًا، ويجدد certbot ما حان موعده.`,
+      next: (when: string) => `التشغيل التالي: ${when}`,
+      cron: (file: string) =>
+        `تتجدد شهادات Let’s Encrypt تلقائيًا: يشغّل الملف ${file} الأمر certbot renew.`,
+      offBody:
+        'لا شيء هنا يجدد شهادات Let’s Encrypt: تنتهي صلاحيتها بعد 90 يومًا ما لم يُشغَّل certbot renew.',
+      rootCrontab:
+        'يقرأ Davish هذا دون صلاحيات root، لذا لا يرى سطرًا في crontab الخاص بـ root. اختبر التجديد للتأكد.',
+      unknownBody:
+        'لا يحتوي هذا الخادم على systemd ولا على ‎/etc/cron.d، لذا لا يستطيع Davish معرفة التجديد أو إعداده. أضف certbot renew إلى cron الذي يستخدمه الخادم.',
+      enableTimer: 'يفعّل المؤقت الذي ثبّته certbot، في الطرفية:',
+      enableCron:
+        'يكتب ملف cron يشغّل certbot renew مرتين يوميًا، في الطرفية. لا يُستبدل أي ملف موجود أبدًا:',
+      dryRunHint:
+        'يسأل اختبار التجديد خادم الاختبار لدى Let’s Encrypt، في الطرفية؛ ولا تتغير أي شهادة.',
+      dryRun: 'اختبار التجديد',
+      enable: 'تفعيل التجديد التلقائي',
+      close: 'إغلاق',
+    },
     ssl: {
       open: 'تفعيل HTTPS…',
       title: 'تفعيل HTTPS',
@@ -3486,6 +4423,7 @@ const ar = {
       },
       upstream: 'التمرير إلى',
       upstreamHint: 'host:port أو رابط مثل 127.0.0.1:3000',
+      https: 'تفعيل HTTPS بعد إنشاء الموقع (Let’s Encrypt)',
       websocket: 'تمرير اتصالات WebSocket',
       root: 'المجلد',
       rootHint: 'يُنشأ إذا لم يكن موجودًا.',
@@ -3590,6 +4528,8 @@ const ar = {
   errors: {
     INTERNAL: 'حدث خطأ.',
     CONN_HOSTKEY_CHANGED: 'تغيّر مفتاح المضيف للخادم. رُفض الاتصال لحمايتك.',
+    CONN_HOSTKEY_OPENSSH:
+      'يرفض ملف known_hosts الخاص بـ OpenSSH مفتاح هذا الخادم: فهو يحفظ مفتاحًا آخر للمضيف، أو يضع على هذا المفتاح علامة @revoked. يذكر السجل السطر المعني. إذا أُعيد تثبيت الخادم، فاحذف الإدخال القديم باستخدام ssh-keygen -R ثم اتصل من جديد.',
     CONN_AUTH_FAILED: 'فشلت المصادقة. تحقّق من اسم المستخدم أو المفتاح أو كلمة المرور.',
     CONN_HOSTKEY_UNKNOWN: 'لم يسبق الاتصال بهذا الخادم. تحقّق من مفتاح مضيفه واقبله.',
     CONN_UNREACHABLE: 'تعذّر الوصول إلى الخادم. تحقّق من المضيف والمنفذ والشبكة.',
@@ -3607,10 +4547,18 @@ const ar = {
       'تعذّر الوصول إلى الحاوية. تأكّد من تثبيت Docker (أو sbx) وتشغيله ومن أن الحاوية قيد التشغيل.',
     SFTP_UNAVAILABLE:
       'الخادم متصل لكنه لم يشغّل SFTP، الذي يستخدمه Davish لقراءة الملفات وكتابتها. فعّل SFTP في خادم SSH الخاص به (على جهاز QNAP NAS: Control Panel → Network & File Services → Telnet / SSH → Enable SFTP).',
+    SFTP_ONLY: 'SFTP فقط: لا يشغّل Davish أوامر على هذا الخادم.',
+    SFTP_DIR_NONEMPTY: 'SFTP فقط: لا يمكن حذف مجلد غير فارغ. احذف ما بداخله أولاً.',
+    RDP_UNSUPPORTED: 'هذا الجهاز لا يفتح سطح المكتب البعيد بعد.',
+    RDP_CLIENT_MISSING: 'لم يُعثر على اتصال سطح المكتب البعيد (mstsc) أو FreeRDP ‏(xfreerdp).',
+    RDP_PASSWORD_NEEDED:
+      'على Linux احفظ كلمة مرور لهذا الخادم. وإلا انتظر FreeRDP جواباً لا يستطيع Davish إعطاءه.',
     CONN_AGENT_SIGN_TIMEOUT:
       'لم يوقّع وكيل SSH طلب تسجيل الدخول في الوقت المحدّد. إذا طلب تأكيد استخدام المفتاح، كما في نافذة Confirm SSH key usage في Bitwarden، فوافق ثم أعد الاتصال.',
     CONN_AGENT_SIGN_FAILED:
       'لم يوقّع وكيل SSH طلب تسجيل الدخول. ربما رفضه أو أغلق الاتصال أثناء انتظار تأكيد المفتاح. ابحث عن نافذة التأكيد وراجع سجل الوكيل ثم أعد الاتصال. إذا لم تظهر النافذة، فقد لا يتعرّف الوكيل على Davish.',
+    CONN_LOGIN_CHECK_TIMEOUT:
+      'طلب الخادم إكمال تسجيل الدخول عبر رابط، ولم يكتمل خلال 5 دقائق. أعد الاتصال وأكمله في المتصفح.',
     CONN_PROXY_UNCONFIRMED: 'لم يُؤكّد أمر الوكيل بعد.',
     TERM_CLOSED: 'جلسة الطرفية مغلقة.',
     FS_PERMISSION_DENIED: 'رُفض الإذن.',
@@ -3618,14 +4566,24 @@ const ar = {
     FS_TOO_LARGE: 'الملف أكبر من أن يُفتح مباشرةً. نزّله لفتحه على جهازك.',
     FS_STALE: 'تغيّر الملف أو المجلد منذ التأكيد. حاول مجددًا.',
     FS_CHANGED: 'تغيّر الملف على الخادم منذ فتحه.',
+    FS_REPLACED:
+      'استبدل شخص ما الملف أثناء قيام Davish بوضعه في مكانه، لذا قد لا يحتوي على ما أرسلته. تحقق من الأشخاص الآخرين القادرين على تغيير هذا المجلد.',
     FS_PROTECTED:
       'تعذّر التنفيذ بصلاحيات الجذر. المسار جزء أساسي من النظام أو يمرّ عبر رابط أو مجلد يملكه مستخدم آخر أو يمكنه الكتابة إليه وتوجيه العملية إلى مسار مختلف. استخدم sudoedit أو sudo في الطرفية إذا كنت متأكدًا.',
+    FS_SHARED_FOLDER:
+      'يمكن لمستخدمين آخرين إعادة تسمية العناصر في هذا المجلد أو في الطريق إليه، لذلك لا ينشئ Davish مجلدًا هناك: قد يرسلون ما يكتبه إلى مكان آخر. ارفع الملفات أو انسخها واحدًا تلو الآخر، أو إلى مجلد لا يستطيع تغييره سواك.',
     CMD_NEEDS_ROOT: 'يتطلب هذا الأمر صلاحيات الجذر.',
     CMD_MISSING: 'يفتقر الخادم إلى برنامج يتطلبه الإجراء، مثل zip.',
     CMD_TOO_OLD: 'إصدار البرنامج المطلوب على الخادم قديم. حدّثه من تطبيق الحزم.',
     CMD_FAILED: 'فشل الأمر على الخادم.',
     CMD_TIMEOUT:
       'لم يستجب الخادم قبل انتهاء المهلة. أعد المحاولة أو افتح الطرفية للتحقق مما إذا كان الأمر معلّقًا، كما عند توقف Docker عن الاستجابة.',
+    OLLAMA_NO_FORWARDING:
+      'لا يسمح SSH على هذا الخادم بتمرير المنافذ (AllowTcpForwarding)، وهو ما يحتاجه تطبيق Ollama.',
+    OLLAMA_UNREACHABLE:
+      'لا شيء يجيب على هذا العنوان في الخادم. هل يعمل Ollama هناك على هذا المنفذ؟',
+    OLLAMA_NOT_OLLAMA: 'شيء ما يجيب على هذا العنوان، لكنه ليس Ollama.',
+    OLLAMA_FAILED: 'رفض Ollama الطلب.',
     DOCKER_DOWN: 'Docker غير مشغّل على الخادم. لا يستجيب dockerd.',
     INVALID_INPUT: 'الإدخال غير صالح.',
     NOT_FOUND: 'لم يُعثر عليه.',
@@ -3645,6 +4603,7 @@ const ar = {
     GIT_REMOTE_FAILED: 'تعذّر الوصول إلى المستودع البعيد.',
     UPDATE_UNAVAILABLE: 'تعذّر التحقق من التحديثات لأن GitHub لم يستجب.',
     UPDATE_UNSIGNED: 'هذا الإصدار غير موقّع للتحديث التلقائي. نزّله من صفحة الإصدارات.',
+    UPDATE_VERSION_MISMATCH: 'ملف هذا الإصدار يخص إصدارًا آخر، لذا لم يثبّته Davish.',
     UPDATE_BAD_SIGNATURE: 'لا يطابق التنزيل توقيعه، لذا لم يُثبّت. نزّله من صفحة الإصدارات.',
     UPDATE_NO_WRITE:
       'لا يستطيع Davish الكتابة في مجلد تثبيته. نزّل الإصدار الجديد من صفحة الإصدارات.',
@@ -3664,6 +4623,17 @@ const ar = {
       'تعذّر تسجيل الدخول بالمفتاح بعد التغيير، فتراجع Davish عنه. إذا ظل تسجيل الدخول بكلمة المرور معطّلًا، احذف /etc/ssh/sshd_config.d/00-davish-no-password.conf وأعد تحميل sshd.',
     INVENTORY_YAML_UNSUPPORTED:
       'ملف الجرد بصيغة YAML أو JSON. يدعم Davish حاليًا ملفات الجرد بصيغة INI فقط.',
+    IMPORT_CONFIG_ENCRYPTED:
+      'يشفّر Tabby هذا الإعداد بخزنته. أوقف تشفير الإعداد من إعدادات الخزنة في Tabby لتستورده.',
+    IMPORT_CONFIG_OLD:
+      'إعداد Tabby هذا من إصدار قديم. افتحه مرة واحدة في إصدار حديث من Tabby ثم استورده.',
+    IMPORT_FORMAT_UNKNOWN: 'لا يستطيع Davish استيراد هذا الملف هنا.',
+    IMPORT_PASSPHRASE_NEEDED: 'هذا التصدير مشفّر: اكتب عبارة المرور الخاصة به.',
+    IMPORT_PASSPHRASE_WRONG: 'عبارة المرور خاطئة، أو أن الملف تالف.',
+    IMPORT_PASSWORDS_NOT_SAVED:
+      'أُضيفت الخوادم، لكن تعذّر حفظ كلمات مرورها في سلسلة المفاتيح: سيطلبها Davish عند الاتصال.',
+    IMPORT_FILE_NEWER: 'هذا الملف من إصدار أحدث من Davish. حدّث Davish لفتحه.',
+    EXPORT_PASSPHRASE_WEAK: 'يجب أن تتكوّن عبارة المرور من 8 أحرف على الأقل.',
     INVENTORY_SCRIPT_UNSUPPORTED: 'ملف الجرد سكربت. اختر ملف جرد بصيغة INI ليقرأه Davish.',
     UPDATE_DOWNLOAD_FAILED:
       'تعذّر تنزيل التحديث لأن GitHub لم يستجب أو انقطع اتصال الشبكة. حاول بعد بضع دقائق أو نزّله من صفحة الإصدارات.',

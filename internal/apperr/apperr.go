@@ -9,8 +9,12 @@ type Code string
 
 // Known error codes. Keep in sync with frontend/src/lib/api/errors.ts.
 const (
-	Internal             Code = "INTERNAL"
-	ConnHostKeyChanged   Code = "CONN_HOSTKEY_CHANGED"
+	Internal           Code = "INTERNAL"
+	ConnHostKeyChanged Code = "CONN_HOSTKEY_CHANGED"
+	// ConnHostKeyOpenSSH: an entry in OpenSSH's known_hosts refuses the key, a
+	// different key for the host or one marked @revoked. Davish never writes
+	// that file, so there is nothing to replace from the app.
+	ConnHostKeyOpenSSH   Code = "CONN_HOSTKEY_OPENSSH"
 	ConnAuthFailed       Code = "CONN_AUTH_FAILED"
 	ConnHostKeyUnknown   Code = "CONN_HOSTKEY_UNKNOWN"
 	ConnUnreachable      Code = "CONN_UNREACHABLE"
@@ -24,60 +28,83 @@ const (
 	// SFTPUnavailable: the server is connected but would not start SFTP,
 	// which QNAP QTS ships turned off (#344).
 	SFTPUnavailable Code = "SFTP_UNAVAILABLE"
+	// SFTPOnly: the server is saved as SFTP-only, so Davish must not run a
+	// command or hand out a client that could open a shell (#478).
+	SFTPOnly Code = "SFTP_ONLY"
+	// SFTPDirNotEmpty: an SFTP-only server cannot delete a folder that
+	// still has something in it. Walking the names could follow a link
+	// swapped in during the delete.
+	SFTPDirNotEmpty Code = "SFTP_DIR_NONEMPTY"
+	// RDPUnsupported: this computer has no supported way to open the system
+	// Remote Desktop client (macOS, for now).
+	RDPUnsupported Code = "RDP_UNSUPPORTED"
+	// RDPClientMissing: Linux has no FreeRDP (xfreerdp) on PATH.
+	RDPClientMissing Code = "RDP_CLIENT_MISSING"
+	// RDPPasswordNeeded: Linux FreeRDP asks for a missing password on stdin.
+	// Davish has no terminal to answer, so the launch is refused instead of
+	// waiting. Windows Remote Desktop Connection asks in its own window.
+	RDPPasswordNeeded Code = "RDP_PASSWORD_NEEDED"
 	// ConnAgentSignTimeout: the SSH agent did not sign the login in time, for
 	// instance because it waits for the person to confirm the key (#168).
 	ConnAgentSignTimeout Code = "CONN_AGENT_SIGN_TIMEOUT"
 	// ConnAgentSignFailed: the SSH agent was asked to sign the login and did
 	// not: it refused, or it closed the connection while waiting (#332).
 	ConnAgentSignFailed Code = "CONN_AGENT_SIGN_FAILED"
+	// ConnLoginCheckTimeout: the server sent a sign-in link during login
+	// (Tailscale SSH's check mode) and the sign-in did not finish in time
+	// (#432).
+	ConnLoginCheckTimeout Code = "CONN_LOGIN_CHECK_TIMEOUT"
 	// ConnProxyUnconfirmed: the server reaches its host through a command
 	// that runs on this computer and the user has not confirmed it (ADR 0031).
 	ConnProxyUnconfirmed Code = "CONN_PROXY_UNCONFIRMED"
 	// ConnContainer: a container server could not be reached: docker (or
 	// sbx) is not installed, its daemon is down, or the container is not
 	// running.
-	ConnContainer        Code = "CONN_CONTAINER"
-	TermClosed           Code = "TERM_CLOSED"
-	FSPermissionDenied   Code = "FS_PERMISSION_DENIED"
-	FSExists             Code = "FS_EXISTS"
-	FSTooLarge           Code = "FS_TOO_LARGE"
-	FSStale              Code = "FS_STALE"
-	FSChanged            Code = "FS_CHANGED"
-	FSProtected          Code = "FS_PROTECTED"
-	CmdNeedsRoot         Code = "CMD_NEEDS_ROOT"
-	CmdMissing           Code = "CMD_MISSING"
-	CmdTooOld            Code = "CMD_TOO_OLD"
-	CmdFailed            Code = "CMD_FAILED"
-	CmdTimeout           Code = "CMD_TIMEOUT"
-	DockerDown           Code = "DOCKER_DOWN"
-	InvalidInput         Code = "INVALID_INPUT"
-	NotFound             Code = "NOT_FOUND"
-	StoreCorrupt         Code = "STORE_CORRUPT"
-	KeychainUnavailable  Code = "KEYCHAIN_UNAVAILABLE"
-	AppLocked            Code = "APP_LOCKED"
-	LockWrongPassword    Code = "LOCK_WRONG_PASSWORD"
-	LockTooManyAttempts  Code = "LOCK_TOO_MANY_ATTEMPTS"
-	LockBiometricFailed  Code = "LOCK_BIOMETRIC_FAILED"
-	GitUnsafeOwner       Code = "GIT_UNSAFE_OWNER"
-	GitDirty             Code = "GIT_DIRTY"
-	PlatformUnsupported  Code = "PLATFORM_UNSUPPORTED"
-	GitAuthFailed        Code = "GIT_AUTH_FAILED"
-	GitNotFastForward    Code = "GIT_NOT_FAST_FORWARD"
-	GitNoUpstream        Code = "GIT_NO_UPSTREAM"
-	GitRemoteFailed      Code = "GIT_REMOTE_FAILED"
-	ShortcutChanged      Code = "SHORTCUT_CHANGED"
-	UpdateUnavailable    Code = "UPDATE_UNAVAILABLE"
-	UpdateUnsigned       Code = "UPDATE_UNSIGNED"
-	UpdateBadSignature   Code = "UPDATE_BAD_SIGNATURE"
-	UpdateNoWrite        Code = "UPDATE_NO_WRITE"
-	UpdateBroken         Code = "UPDATE_BROKEN"
-	UpdateDevBuild       Code = "UPDATE_DEV_BUILD"
-	UpdateDownloadFailed Code = "UPDATE_DOWNLOAD_FAILED"
-	DBAuthRequired       Code = "DB_AUTH_REQUIRED"
-	DBAuthFailed         Code = "DB_AUTH_FAILED"
-	DBSystem             Code = "DB_SYSTEM"
-	SudoPasswordRequired Code = "SUDO_PASSWORD_REQUIRED"
-	SudoPasswordWrong    Code = "SUDO_PASSWORD_WRONG"
+	ConnContainer         Code = "CONN_CONTAINER"
+	TermClosed            Code = "TERM_CLOSED"
+	FSPermissionDenied    Code = "FS_PERMISSION_DENIED"
+	FSExists              Code = "FS_EXISTS"
+	FSTooLarge            Code = "FS_TOO_LARGE"
+	FSStale               Code = "FS_STALE"
+	FSChanged             Code = "FS_CHANGED"
+	FSReplaced            Code = "FS_REPLACED"
+	FSProtected           Code = "FS_PROTECTED"
+	FSSharedFolder        Code = "FS_SHARED_FOLDER"
+	CmdNeedsRoot          Code = "CMD_NEEDS_ROOT"
+	CmdMissing            Code = "CMD_MISSING"
+	CmdTooOld             Code = "CMD_TOO_OLD"
+	CmdFailed             Code = "CMD_FAILED"
+	CmdTimeout            Code = "CMD_TIMEOUT"
+	DockerDown            Code = "DOCKER_DOWN"
+	InvalidInput          Code = "INVALID_INPUT"
+	NotFound              Code = "NOT_FOUND"
+	StoreCorrupt          Code = "STORE_CORRUPT"
+	KeychainUnavailable   Code = "KEYCHAIN_UNAVAILABLE"
+	AppLocked             Code = "APP_LOCKED"
+	LockWrongPassword     Code = "LOCK_WRONG_PASSWORD"
+	LockTooManyAttempts   Code = "LOCK_TOO_MANY_ATTEMPTS"
+	LockBiometricFailed   Code = "LOCK_BIOMETRIC_FAILED"
+	GitUnsafeOwner        Code = "GIT_UNSAFE_OWNER"
+	GitDirty              Code = "GIT_DIRTY"
+	PlatformUnsupported   Code = "PLATFORM_UNSUPPORTED"
+	GitAuthFailed         Code = "GIT_AUTH_FAILED"
+	GitNotFastForward     Code = "GIT_NOT_FAST_FORWARD"
+	GitNoUpstream         Code = "GIT_NO_UPSTREAM"
+	GitRemoteFailed       Code = "GIT_REMOTE_FAILED"
+	ShortcutChanged       Code = "SHORTCUT_CHANGED"
+	UpdateUnavailable     Code = "UPDATE_UNAVAILABLE"
+	UpdateUnsigned        Code = "UPDATE_UNSIGNED"
+	UpdateVersionMismatch Code = "UPDATE_VERSION_MISMATCH"
+	UpdateBadSignature    Code = "UPDATE_BAD_SIGNATURE"
+	UpdateNoWrite         Code = "UPDATE_NO_WRITE"
+	UpdateBroken          Code = "UPDATE_BROKEN"
+	UpdateDevBuild        Code = "UPDATE_DEV_BUILD"
+	UpdateDownloadFailed  Code = "UPDATE_DOWNLOAD_FAILED"
+	DBAuthRequired        Code = "DB_AUTH_REQUIRED"
+	DBAuthFailed          Code = "DB_AUTH_FAILED"
+	DBSystem              Code = "DB_SYSTEM"
+	SudoPasswordRequired  Code = "SUDO_PASSWORD_REQUIRED"
+	SudoPasswordWrong     Code = "SUDO_PASSWORD_WRONG"
 	// Turning password logins off (ADR 0029): the key could not log in
 	// before the change, or could not after it, which was then undone.
 	SecKeyLoginFailed Code = "SEC_KEY_LOGIN_FAILED"
@@ -88,6 +115,35 @@ const (
 	// An Ansible inventory in YAML, or a script, which only INI import reads.
 	InventoryYAMLUnsupported   Code = "INVENTORY_YAML_UNSUPPORTED"
 	InventoryScriptUnsupported Code = "INVENTORY_SCRIPT_UNSUPPORTED"
+
+	// Another app's config that cannot be imported: Tabby's file is encrypted
+	// with a vault password, or is from before Tabby 1.0 (version < 3).
+	ImportConfigEncrypted Code = "IMPORT_CONFIG_ENCRYPTED"
+	ImportConfigOld       Code = "IMPORT_CONFIG_OLD"
+	// The file is not in the format the import expects.
+	ImportFormatUnknown Code = "IMPORT_FORMAT_UNKNOWN"
+	// A Voltius export is encrypted and needs its passphrase, or the
+	// passphrase does not open it (or the file is damaged).
+	ImportPassphraseNeeded Code = "IMPORT_PASSPHRASE_NEEDED" //nolint:gosec // an error code, not a credential
+	ImportPassphraseWrong  Code = "IMPORT_PASSPHRASE_WRONG"  //nolint:gosec // an error code, not a credential
+	// The servers were imported, but the passwords brought along with them
+	// could not be saved in the keychain (#459).
+	ImportPasswordsNotSaved Code = "IMPORT_PASSWORDS_NOT_SAVED" //nolint:gosec // an error code, not a credential
+
+	// A .davish file from a newer Davish than this one (ADR 0041).
+	ImportFileNewer Code = "IMPORT_FILE_NEWER"
+	// The export passphrase is too short.
+	ExportPassphraseWeak Code = "EXPORT_PASSPHRASE_WEAK" //nolint:gosec // an error code, not a credential
+
+	// The server's SSH refuses port forwarding (AllowTcpForwarding no), so
+	// Davish cannot reach Ollama through it.
+	OllamaNoForwarding Code = "OLLAMA_NO_FORWARDING"
+	// Nothing answers at that address on the server, or it stopped answering.
+	OllamaUnreachable Code = "OLLAMA_UNREACHABLE"
+	// Something answers there, but it is not Ollama's API.
+	OllamaNotOllama Code = "OLLAMA_NOT_OLLAMA"
+	// Ollama answered with an error; the message is Ollama's own text.
+	OllamaFailed Code = "OLLAMA_FAILED"
 )
 
 // Error is the only error type allowed to cross into the frontend.

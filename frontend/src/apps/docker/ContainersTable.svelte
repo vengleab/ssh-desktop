@@ -70,7 +70,7 @@
     error = ''
     sudo = ''
     try {
-      const plan = await backend.plan(c.name, action)
+      const plan = await backend.plan(serverID, c.name, action)
       if (plan.confirm) confirming = plan
       else await run(plan)
     } catch (e) {
@@ -133,6 +133,7 @@
     const c = g.containers[0]
     try {
       const cmd = await backend.composeCommand(
+        serverID,
         g.project ?? '',
         c?.projectDir ?? '',
         c?.projectFile ?? '',
@@ -149,15 +150,16 @@
   function projectMenu(g: Group) {
     const c = g.containers[0]
     const known = !!c?.projectDir
+    const file = {
+      label: d.compose.file,
+      disabled: !c?.projectFile,
+      run: () => c?.projectFile && openFileInEditor(serverID, c.projectFile),
+    }
     return [
       { label: d.compose.up, disabled: !known, run: () => void compose(g, 'up') },
       { label: d.compose.pull, disabled: !known, run: () => void compose(g, 'pull') },
       { label: d.compose.restart, run: () => void compose(g, 'restart') },
-      {
-        label: d.compose.file,
-        disabled: !c?.projectFile,
-        run: () => c?.projectFile && openFileInEditor(serverID, c.projectFile),
-      },
+      file,
       null,
       { label: d.compose.down, danger: true, run: () => void compose(g, 'down') },
     ]

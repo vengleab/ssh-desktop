@@ -17,11 +17,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"davish/internal/apperr"
 	"davish/internal/container"
+	"davish/internal/profile"
 )
 
 // AuthMethod is how the app authenticates to a server.
@@ -32,6 +35,26 @@ const (
 	AuthAgent    AuthMethod = "agent"
 	AuthKey      AuthMethod = "key"
 	AuthPassword AuthMethod = "password"
+)
+
+// Protocol is how Davish uses the SSH connection. Empty and "ssh" are a
+// full login: a shell and every app. "sftp" opens only the SFTP subsystem
+// and never a shell, for accounts that allow nothing else (ForceCommand
+// internal-sftp). Servers saved before this field existed have it empty,
+// which is a full login.
+type Protocol string
+
+const (
+	// ProtocolSSH is a full login: a shell and every app. Empty means the same.
+	ProtocolSSH Protocol = "ssh"
+	// ProtocolSFTP opens only the SFTP subsystem and never a shell.
+	ProtocolSFTP Protocol = "sftp"
+	// ProtocolRDP opens the computer's own Remote Desktop client. Davish
+	// does not speak RDP itself, and does not open an SSH session.
+	ProtocolRDP Protocol = "rdp"
+	// ProtocolContainer is a container on this computer, reached with its
+	// runtime's exec command (Container, ContainerKind) instead of SSH.
+	ProtocolContainer Protocol = "container"
 )
 
 // Server is one saved server. It never holds a secret: passwords and key
@@ -53,6 +76,10 @@ type Server struct {
 	// Group is the folder the server is listed under in All servers (one
 	// level, by name); servers with the same Group sit together.
 	Group string `json:"group,omitempty"`
+	// Notes is the user's own text about the server, in Markdown: what runs
+	// there, who it is for. Kept here as typed; not meant for secrets, which
+	// go to the keychain with the login.
+	Notes string `json:"notes,omitempty"`
 	// JumpID is the saved server to connect through (ProxyJump); that
 	// server may jump through another, forming a chain.
 	JumpID string `json:"jumpID,omitempty"`
@@ -71,12 +98,13 @@ type Server struct {
 	// OpenSSH then does the authentication and host key check. Empty is the
 	// normal login. Unix only.
 	ControlPath string `json:"controlPath,omitempty"`
-	// Container, when set, makes the server a container on this computer
-	// (or reached by this computer's docker), not an SSH server: Davish runs
-	// everything in it with the runtime's exec command, ContainerKind says
-	// which (internal/container). Host then holds the container's name for
-	// the lists, User is the user to exec as (empty: the container's own),
-	// and Port, Auth and the jump, proxy and control settings do not apply.
+	// Container is the container's name or ID when Protocol is "container":
+	// a container on this computer (or wherever its docker points), not an
+	// SSH server. Davish runs everything in it with the runtime's exec
+	// command, ContainerKind says which (internal/container). Host then holds
+	// the container's name for the lists, User is the user to exec as (empty:
+	// the container's own), and Port, Auth and the jump, proxy and control
+	// settings do not apply.
 	Container string `json:"container,omitempty"`
 	// ContainerKind is "docker" (docker exec), "sandbox" (docker sandbox
 	// exec) or "sbx" (sbx exec); set only with Container.
@@ -86,7 +114,30 @@ type Server struct {
 	// it when the server connects (SetDistro); Save never takes it from the
 	// caller, so editing a server keeps it.
 	Distro string `json:"distro,omitempty"`
+	// UpdatedAt (RFC 3339, UTC) and Version say when and how often the user
+	// changed this server. Save sets them; an import keeps the ones it
+	// carries. They let a merge tell which copy of a server is newer
+	// (ADR 0041). Servers saved before they existed have neither.
+	UpdatedAt string `json:"updatedAt,omitempty"`
+	Version   int    `json:"version,omitempty"`
+	// Protocol is SSH (empty or "ssh"), SFTP-only ("sftp"), Remote Desktop
+	// ("rdp") or a container ("container"). Empty is the full login every
+	// server had before the field existed.
+	Protocol Protocol `json:"protocol,omitempty"`
+	// Domain is the Windows domain for an RDP login. Empty means the
+	// username is used as typed. It is not a secret.
+	Domain string `json:"domain,omitempty"`
 }
+
+// SFTPOnly reports whether Davish must not run a command on this server.
+func (s Server) SFTPOnly() bool { return s.Protocol == ProtocolSFTP }
+
+// RDP reports whether this server opens in the system Remote Desktop client.
+func (s Server) RDP() bool { return s.Protocol == ProtocolRDP }
+
+// IsContainer reports whether this server is a container reached with its
+// runtime's exec command.
+func (s Server) IsContainer() bool { return s.Protocol == ProtocolContainer }
 
 // file is the on-disk layout of servers.json. Slice order is display order.
 type file struct {
@@ -100,6 +151,8 @@ const (
 	defaultPort = 22
 	maxTagLen   = 24
 	maxGroupLen = 40
+	// maxNotesLen bounds a server's notes, in characters.
+	maxNotesLen = 20000
 	// maxProxyCommandLen keeps a typo or a paste from turning servers.json
 	// into a command dump; ssh's own commands stay far below this.
 	maxProxyCommandLen = 2048
@@ -112,20 +165,28 @@ type Store struct {
 
 	// mu serializes read-modify-write cycles on servers.json.
 	mu sync.Mutex
+	// changed is told after every write of servers.json (sync, S6).
+	changed atomic.Pointer[func()]
 }
+
+// OnChange calls f after every successful write of servers.json. f runs
+// with the store's lock held, so it must return at once and never call the
+// store; sync's engine only signals a channel.
+func (s *Store) OnChange(f func()) { s.changed.Store(&f) }
 
 // New returns a Store keeping its files in dir and secrets in secrets.
 func New(dir string, secrets *Secrets) *Store {
 	return &Store{dir: dir, secrets: secrets}
 }
 
-// DefaultDir is os.UserConfigDir()/davish.
+// DefaultDir is os.UserConfigDir()/davish, or davish-<profile> under
+// DAVISH_PROFILE (internal/profile).
 func DefaultDir() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("locate config dir: %w", err)
 	}
-	return filepath.Join(base, "davish"), nil
+	return filepath.Join(base, profile.Suffix("davish")), nil
 }
 
 // Servers returns all saved servers in display order.
@@ -155,20 +216,6 @@ func (s *Store) Server(ctx context.Context, id string) (Server, error) {
 	return all[i], nil
 }
 
-// Save adds srv, or replaces the server with the same ID. A new server gets
-// an ID and goes to the end of the list. It returns the stored server.
-func (s *Store) Save(ctx context.Context, srv Server) (Server, error) {
-	return s.SaveWith(ctx, srv, SaveOptions{})
-}
-
-// SaveOptions says where a save comes from.
-type SaveOptions struct {
-	// ProxyTyped is set when the user typed or changed the proxy command in
-	// the dialog, which is what makes it theirs to run (ADR 0031). An import
-	// or an untouched field leaves it unset.
-	ProxyTyped bool
-}
-
 // ProxyHash is the SHA-256 of a proxy command, in hex: what ProxyTrust holds
 // and what the user confirms.
 func ProxyHash(command string) string {
@@ -177,22 +224,25 @@ func ProxyHash(command string) string {
 }
 
 // proxyTrust works out the ProxyTrust of srv, replacing whatever came with
-// it: the hash of a command the user typed, the trust it already had when
-// the command is unchanged, nothing otherwise.
-func proxyTrust(old *Server, srv Server, typed bool) string {
-	switch {
-	case srv.ProxyCommand == "":
-		return ""
-	case typed:
-		return ProxyHash(srv.ProxyCommand)
-	case old != nil && old.ProxyCommand == srv.ProxyCommand:
+// it: the trust it already had when the command is unchanged, nothing
+// otherwise. A save never confirms a command, whoever says it was typed:
+// only ConfirmProxy does, after the user saw it (ADR 0031).
+func proxyTrust(old *Server, srv Server) string {
+	if srv.ProxyCommand != "" && old != nil && old.ProxyCommand == srv.ProxyCommand {
 		return old.ProxyTrust
 	}
 	return ""
 }
 
-// SaveWith is Save with where it comes from; see SaveOptions.
-func (s *Store) SaveWith(ctx context.Context, srv Server, opts SaveOptions) (Server, error) {
+// stamp is the UpdatedAt and Version of a server saved now, after one that
+// had version prev.
+func stamp(prev int) (string, int) {
+	return time.Now().UTC().Format(time.RFC3339), prev + 1
+}
+
+// Save adds srv, or replaces the server with the same ID. A new server gets
+// an ID and goes to the end of the list. It returns the stored server.
+func (s *Store) Save(ctx context.Context, srv Server) (Server, error) {
 	if err := ctx.Err(); err != nil {
 		return Server{}, err
 	}
@@ -211,7 +261,8 @@ func (s *Store) SaveWith(ctx context.Context, srv Server, opts SaveOptions) (Ser
 		if srv.ID, err = newID(); err != nil {
 			return Server{}, err
 		}
-		srv.ProxyTrust = proxyTrust(nil, srv, opts.ProxyTyped)
+		srv.ProxyTrust = proxyTrust(nil, srv)
+		srv.UpdatedAt, srv.Version = stamp(0)
 		f.Servers = append(f.Servers, srv)
 	} else {
 		i := slices.IndexFunc(f.Servers, func(x Server) bool { return x.ID == srv.ID })
@@ -219,7 +270,8 @@ func (s *Store) SaveWith(ctx context.Context, srv Server, opts SaveOptions) (Ser
 			return Server{}, apperr.New(apperr.NotFound, "server not found")
 		}
 		srv.Distro = f.Servers[i].Distro
-		srv.ProxyTrust = proxyTrust(&f.Servers[i], srv, opts.ProxyTyped)
+		srv.ProxyTrust = proxyTrust(&f.Servers[i], srv)
+		srv.UpdatedAt, srv.Version = stamp(f.Servers[i].Version)
 		f.Servers[i] = srv
 	}
 	if err := s.write(f); err != nil {
@@ -300,7 +352,7 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	}
 	// The config no longer references the server, so a leftover secret would
 	// be unreachable; still report it so the user knows the keychain is dirty.
-	return s.secrets.DeleteAll(id)
+	return s.secrets.Forget(id)
 }
 
 // ForgetSecrets removes the passwords, passphrases and database logins of
@@ -312,7 +364,18 @@ func (s *Store) ForgetSecrets(ctx context.Context) error {
 	}
 	var errs []error
 	for _, srv := range servers {
-		if err := s.secrets.DeleteAll(srv.ID); err != nil {
+		if err := s.secrets.Forget(srv.ID); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	// The saved credentials' secrets too (ADR 0045): a reset leaves no
+	// secret sealed with the forgotten lock.
+	creds, err := s.CredentialSecretIDs(ctx)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	for _, id := range creds {
+		if err := s.secrets.Forget(id); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -381,7 +444,13 @@ func (s *Store) write(f file) error {
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", serversFile, err)
 	}
-	return writeAtomic(s.dir, serversFile, data)
+	if err := writeAtomic(s.dir, serversFile, data); err != nil {
+		return err
+	}
+	if f := s.changed.Load(); f != nil {
+		(*f)()
+	}
+	return nil
 }
 
 // writeAtomic replaces dir/name: a crash leaves either the old or the new
@@ -422,16 +491,43 @@ func normalize(srv Server) Server {
 	srv.ProxyCommand = strings.TrimSpace(srv.ProxyCommand)
 	srv.ControlPath = strings.TrimSpace(srv.ControlPath)
 	srv.Container = strings.TrimSpace(srv.Container)
+	srv.Protocol = Protocol(strings.ToLower(strings.TrimSpace(string(srv.Protocol))))
+	// A container name with no type is a container; with any type named,
+	// "ssh" included, the type wins and the container is dropped.
+	if srv.Protocol == "" && srv.Container != "" {
+		srv.Protocol = ProtocolContainer
+	}
+	// "ssh" is the default. Leaving it empty keeps a server saved before
+	// the field existed identical on disk, and a re-save of one does too.
+	if srv.Protocol == ProtocolSSH {
+		srv.Protocol = ""
+	}
+	srv.Domain = strings.TrimSpace(srv.Domain)
 	srv.Tag = strings.Join(strings.Fields(srv.Tag), " ")
 	srv.Group = strings.Join(strings.Fields(srv.Group), " ")
 	if srv.Port == 0 {
-		srv.Port = defaultPort
+		if srv.RDP() {
+			srv.Port = 3389
+		} else {
+			srv.Port = defaultPort
+		}
+	}
+	if srv.RDP() {
+		// RDP has no key, jump, or proxy. The password, if any, is the
+		// keychain password. Auth is password so a missing key path is
+		// not an error when the user leaves the password for the client to ask.
+		srv.Auth = AuthPassword
+		srv.KeyPath = ""
+		srv.JumpID = ""
+		srv.ProxyCommand = ""
+		srv.ControlPath = ""
+		srv.ProxyTrust = ""
 	}
 	if srv.Auth != AuthKey {
 		srv.KeyPath = ""
 	}
-	if srv.Container == "" {
-		srv.ContainerKind = ""
+	if !srv.IsContainer() {
+		srv.Container, srv.ContainerKind = "", ""
 		return srv
 	}
 	// A container is reached by its runtime: no address, login method or
@@ -441,7 +537,8 @@ func normalize(srv Server) Server {
 	}
 	srv.Host, srv.Port = srv.Container, defaultPort
 	srv.Auth, srv.KeyPath = AuthAgent, ""
-	srv.JumpID, srv.ProxyCommand, srv.ControlPath = "", "", ""
+	srv.JumpID, srv.ProxyCommand, srv.ControlPath, srv.ProxyTrust = "", "", "", ""
+	srv.Domain = ""
 	return srv
 }
 
@@ -449,25 +546,43 @@ var (
 	// hostname follows RFC 1123 labels; IP literals are checked separately.
 	hostname = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`)
 	// username is a login name: portable POSIX, plus "@" for directory
-	// accounts such as macOS or SSSD logins named after an email address.
-	// The leading letter or "_" keeps it from ever reading as an option.
-	username = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.@-]{0,63}$`)
+	// accounts such as macOS or SSSD logins named after an email address,
+	// and "+" and "\" for the SSH proxies of privileged-access managers,
+	// which carry the account and target in the login:
+	// DOMAIN\user+account+target (#401). It only goes to SSH's login; a
+	// ProxyCommand's %r refuses "+" and "\" (safeProxyValue). The leading
+	// letter or "_" keeps it from ever reading as an option.
+	username = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.@+\\-]{0,127}$`)
 	hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	// domainName is a Windows domain or realm. It is not a secret. A
+	// backslash is refused so the user and the domain stay separate fields.
+	domainName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$`)
 )
+
+// ValidHost reports whether host is a hostname or IP literal Save accepts.
+func ValidHost(host string) bool {
+	return net.ParseIP(host) != nil || hostname.MatchString(host)
+}
+
+// ValidUser reports whether user is a login name Save accepts.
+func ValidUser(user string) bool { return username.MatchString(user) }
+
+// Check runs the validation Save applies, after normalizing, without saving.
+func Check(srv Server) error { return validate(normalize(srv)) }
 
 func validate(srv Server) error {
 	invalid := func(msg string) error { return apperr.New(apperr.InvalidInput, msg) }
-	if srv.Container != "" {
+	if srv.IsContainer() {
 		return validateContainer(srv, invalid)
 	}
 	switch {
 	case srv.Name == "" || len(srv.Name) > 64:
 		return invalid("name must be 1-64 characters")
-	case net.ParseIP(srv.Host) == nil && !hostname.MatchString(srv.Host):
+	case !ValidHost(srv.Host):
 		return invalid("host must be a hostname or IP address")
 	case srv.Port < 1 || srv.Port > 65535:
 		return invalid("port must be 1-65535")
-	case !username.MatchString(srv.User):
+	case !ValidUser(srv.User):
 		return invalid("user is not a valid login name")
 	case srv.Auth != AuthAgent && srv.Auth != AuthKey && srv.Auth != AuthPassword:
 		return invalid("unknown auth method")
@@ -479,12 +594,16 @@ func validate(srv Server) error {
 		return invalid("tag must be at most 24 characters")
 	case utf8.RuneCountInString(srv.Group) > maxGroupLen || strings.ContainsFunc(srv.Group, unicode.IsControl):
 		return invalid("group must be at most 40 characters")
+	case utf8.RuneCountInString(srv.Notes) > maxNotesLen || strings.ContainsFunc(srv.Notes, notesControl):
+		return invalid("notes must be at most 20000 characters")
 	case srv.JumpID != "" && srv.JumpID == srv.ID:
 		return invalid("a server cannot jump through itself")
 	case srv.ProxyCommand != "" && len(srv.ProxyCommand) > maxProxyCommandLen:
 		return invalid("proxy command is too long")
 	case srv.ProxyCommand != "" && strings.ContainsFunc(srv.ProxyCommand, unicode.IsControl):
 		return invalid("proxy command must not contain control characters")
+	case srv.ProxyCommand != "" && strings.ContainsFunc(srv.ProxyCommand, hidesText):
+		return invalid("proxy command must not contain invisible or direction-changing characters")
 	case srv.ProxyCommand != "" && srv.JumpID != "":
 		return invalid("a proxy command and a jump server cannot be combined")
 	case srv.ProxyCommand != "" && srv.ControlPath != "":
@@ -495,6 +614,10 @@ func validate(srv Server) error {
 		return invalid("control socket path must be absolute or start with ~/")
 	case len(srv.ControlPath) > 1024:
 		return invalid("control socket path is too long")
+	case srv.Protocol != "" && srv.Protocol != ProtocolSFTP && srv.Protocol != ProtocolRDP && srv.Protocol != ProtocolContainer:
+		return invalid("unknown connection type")
+	case srv.Domain != "" && !domainName.MatchString(srv.Domain):
+		return invalid("domain is not a valid Windows domain")
 	}
 	return nil
 }
@@ -517,6 +640,8 @@ func validateContainer(srv Server, invalid func(string) error) error {
 		return invalid("tag must be at most 24 characters")
 	case utf8.RuneCountInString(srv.Group) > maxGroupLen || strings.ContainsFunc(srv.Group, unicode.IsControl):
 		return invalid("group must be at most 40 characters")
+	case utf8.RuneCountInString(srv.Notes) > maxNotesLen || strings.ContainsFunc(srv.Notes, notesControl):
+		return invalid("notes must be at most 20000 characters")
 	}
 	return nil
 }
@@ -527,4 +652,17 @@ func newID() (string, error) {
 		return "", fmt.Errorf("generate server id: %w", err)
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// hidesText tells a format character (Unicode Cf): zero-width ones,
+// direction marks, embeddings and isolates, word joiners, tag characters.
+// They make the text shown differ from the text that runs.
+func hidesText(r rune) bool {
+	return unicode.Is(unicode.Cf, r)
+}
+
+// notesControl is a control character notes may not hold: line breaks and
+// tabs are text.
+func notesControl(r rune) bool {
+	return unicode.IsControl(r) && r != '\n' && r != '\t' && r != '\r'
 }

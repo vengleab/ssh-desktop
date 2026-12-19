@@ -160,6 +160,9 @@
 
   function startResize(e: PointerEvent, edge: Edge) {
     if (e.button !== 0) return
+    // Without this a fast drag starts a text selection in the content the
+    // pointer crosses before the capture holds it.
+    e.preventDefault()
     e.stopPropagation()
     wm.focus(win.id)
     wm.unsnapInPlace(win.id)
@@ -202,6 +205,7 @@
   class:moving
   aria-label={t.window.label(win.title)}
   aria-hidden={win.minimized}
+  data-window={win.id}
   style:translate="{px(frame.x)}px {px(frame.y)}px"
   style:width="{frame.w}px"
   style:height="{frame.h}px"

@@ -18,7 +18,8 @@
   import ConfirmCommand from '../../lib/ui/ConfirmCommand.svelte'
   import Icon from '../../lib/ui/Icon.svelte'
   import NeedsRoot from '../../lib/ui/NeedsRoot.svelte'
-  import { openLogs } from '../../lib/wm/intents.svelte'
+  import { hostPorts } from '../../lib/publish'
+  import { openLogs, publishSite } from '../../lib/wm/intents.svelte'
   import { backend } from './backend'
   import { canDo, clock, health, since } from './containers'
 
@@ -93,7 +94,7 @@
 
   async function ask(action: ContainerAction) {
     try {
-      const plan = await backend.plan(name, action)
+      const plan = await backend.plan(serverID, name, action)
       if (plan.confirm) confirming = plan
       else await run(plan)
     } catch (e) {
@@ -135,6 +136,7 @@
   useAppMenu(() =>
     actions.map((a) => ({
       label: `${t.docker.actions[a]} ${container.name}…`,
+      command: `docker.${a}`,
       disabled: busy !== null || !canDo(status, a),
       run: () => void ask(a),
     })),
@@ -203,6 +205,18 @@
       {#if detail.ports.length > 0}
         <dt>{t.docker.ports}</dt>
         <dd class="mono">{detail.ports.join('\n')}</dd>
+        {#each hostPorts(detail.ports) as port (port)}
+          <dt></dt>
+          <dd>
+            <!-- A new nginx site in front of the published port, then HTTPS. -->
+            <button
+              type="button"
+              class="btn publish"
+              onclick={() => publishSite(serverID, `127.0.0.1:${port}`)}
+              >{t.docker.publish(port)}</button
+            >
+          </dd>
+        {/each}
       {/if}
       {#if detail.mounts.length > 0}
         <dt>{t.docker.mounts}</dt>

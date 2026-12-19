@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Credential } from '../api/credentials'
   import { toUserError } from '../api/errors'
   import {
     type AuthMethod,
@@ -18,6 +19,7 @@
   import {
     isSwatchColor,
     MAX_GROUP_LENGTH,
+    MAX_NOTES_LENGTH,
     MAX_TAG_LENGTH,
     SERVER_COLORS,
     TAG_PRESETS,
@@ -46,13 +48,16 @@
   )
 
   let draft = $state<ServerDraft>(blank())
+  // Saved logins (ADR 0045): picking one fills the form, and its secret is
+  // copied to the server in Go when it is saved.
+  let creds = $state.raw<Credential[]>([])
+  let keepAsLogin = $state(false)
+  let loginName = $state('')
   let error = $state('')
   let busy = $state(false)
   let confirmingDelete = $state(false)
-  // What the server is: an SSH server, or a container reached with its
-  // runtime's exec command (internal/container).
-  let isContainer = $state(false)
-  // Why the runtime could not list its containers, shown under the field.
+  // Why the container runtime could not list its containers, shown under
+  // the field.
   let listError = $state('')
 
   function blank(): ServerDraft {
@@ -67,9 +72,12 @@
       color: '',
       tag: '',
       group: '',
+      notes: '',
       jumpID: '',
       proxyCommand: '',
       controlPath: '',
+      protocol: 'ssh',
+      domain: '',
       container: '',
       containerKind: 'docker',
       password: '',
@@ -77,11 +85,19 @@
     }
   }
 
+  function setProtocol(next: ServerDraft['protocol']) {
+    const prev = draft.protocol
+    draft.protocol = next
+    if (next === 'rdp' && (draft.port === 22 || draft.port === 0)) draft.port = 3389
+    if (prev === 'rdp' && next !== 'rdp' && draft.port === 3389) draft.port = 22
+    if (next === 'rdp') draft.auth = 'password'
+  }
+
   // Start from the server being edited, or a blank form, each time it opens.
   $effect(() => {
     if (!ui.serverDialog) return
     const s = editing
-    const next: ServerDraft = s
+    draft = s
       ? {
           ...blank(),
           ...s,
@@ -89,9 +105,12 @@
           color: s.color ?? '',
           tag: s.tag ?? '',
           group: s.group ?? '',
+          notes: s.notes ?? '',
           jumpID: s.jumpID ?? '',
           proxyCommand: s.proxyCommand ?? '',
           controlPath: s.controlPath ?? '',
+          protocol: s.protocol ?? 'ssh',
+          domain: s.domain ?? '',
           container: s.container ?? '',
           containerKind: s.containerKind ?? 'docker',
           password: '',
@@ -103,18 +122,23 @@
             servers.list.map((x) => x.name),
           )
         : blank()
-    draft = next
     error = ''
     listError = ''
     confirmingDelete = false
-    // From next, not draft: reading draft here would make the effect
-    // depend on what it just wrote.
-    isContainer = next.container !== ''
+    keepAsLogin = false
+    loginName = ''
+    // Loaded with the dialog, not at start.
+    void import('../api/credentials')
+      .then((m) => m.listCredentials())
+      .then((c) => (creds = c))
+      .catch(() => (creds = []))
   })
 
   // Only servers that do not already jump through this one, so no loop.
   const jumpTargets = $derived(
     servers.list.filter((s) => {
+      // An SFTP-only account cannot forward a connection.
+      if (s.protocol === 'sftp' || s.protocol === 'rdp') return false
       if (!editing) return true
       for (let cur: string | undefined = s.id, n = 0; cur && n < 10; n++) {
         if (cur === editing.id) return false
@@ -160,25 +184,69 @@
     { value: 'password', label: t.serverDialog.authPassword },
   ]
 
+  function pickLogin(id: string) {
+    const c = creds.find((x) => x.id === id)
+    if (!c) {
+      draft.credentialID = ''
+      return
+    }
+    draft.user = c.user
+    draft.auth = c.auth
+    if (c.auth === 'key') draft.keyPath = c.keyPath ?? ''
+    draft.password = draft.passphrase = ''
+    draft.credentialID = c.id
+  }
+
+  const pickedSecret = $derived(
+    !!draft.credentialID && !!creds.find((c) => c.id === draft.credentialID)?.hasSecret,
+  )
+
+  // A login changed by hand is no longer the saved one, so its secret is
+  // not copied.
+  function leaveLogin() {
+    draft.credentialID = ''
+  }
+
   async function submit(e: SubmitEvent) {
     e.preventDefault()
     busy = true
     error = ''
     try {
-      // A command typed or changed here is the user's to run (ADR 0031); one
-      // left as it was keeps what it had, and an import never counts.
-      const was = (editing ?? source)?.proxyCommand ?? ''
-      const now = isContainer ? '' : draft.proxyCommand.trim()
-      const proxyTyped = now !== '' && now !== was.trim()
+      // A new or changed proxy command is saved unconfirmed: the user
+      // confirms it before it first runs (ADR 0031).
+      // Read before the dialog closes: `editing` follows the dialog, and
+      // closing it clears that.
+      const wasEditing = editing
+      const wasProtocol = editing?.protocol ?? 'ssh'
       const d = $state.snapshot(draft)
-      // The backend fills in the rest of a container (host, auth) itself.
-      const sent = isContainer
-        ? { ...d, container: d.container.trim(), host: d.container.trim(), proxyCommand: '' }
-        : { ...d, container: '' }
-      const saved = await servers.save({ ...sent, proxyTyped })
+      // A container is listed under its name; the backend fills in the rest.
+      const container = d.protocol === 'container' ? d.container.trim() : ''
+      const saved = await servers.save(
+        container ? { ...d, container, host: container, proxyCommand: '' } : { ...d, container },
+      )
+      if (keepAsLogin && loginName.trim()) {
+        const { saveCredential } = await import('../api/credentials')
+        await saveCredential(
+          {
+            name: loginName.trim(),
+            user: draft.user,
+            auth: draft.auth,
+            keyPath: draft.auth === 'key' ? draft.keyPath : '',
+          },
+          draft.auth === 'password' ? draft.password : draft.auth === 'key' ? draft.passphrase : '',
+        )
+      }
       ui.closeServerDialog()
-      // Reconnect so edited credentials take effect at once.
-      if (editing) await servers.reconnect(saved.id)
+      // Reconnect so edited credentials take effect at once. A change of
+      // connection type drops the old session first: a shell that was
+      // already open must not keep running on a server that is now SFTP-only
+      // or Remote Desktop.
+      if (wasEditing) {
+        const typeChanged = wasProtocol !== (saved.protocol ?? 'ssh')
+        if (typeChanged) await servers.disconnect(saved.id)
+        if (saved.protocol !== 'rdp') await servers.reconnect(saved.id)
+      }
+      // select opens Remote Desktop and leaves the current workspace alone.
       servers.select(saved.id)
     } catch (err) {
       error = toUserError(err).message
@@ -207,31 +275,13 @@
     ? t.serverDialog.editTitle
     : source
       ? t.serverDialog.duplicateTitle
-      : isContainer
+      : draft.protocol === 'container'
         ? t.serverDialog.addContainerTitle
         : t.serverDialog.addTitle}
   onclose={() => ui.closeServerDialog()}
   width={440}
 >
   <form id="server-form" class="form" onsubmit={submit}>
-    <div class="field">
-      <span>{t.serverDialog.kind}</span>
-      <div class="segmented" role="radiogroup" aria-label={t.serverDialog.kind}>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={!isContainer}
-          onclick={() => (isContainer = false)}>{t.serverDialog.kindSsh}</button
-        >
-        <button
-          type="button"
-          role="radio"
-          aria-checked={isContainer}
-          onclick={() => (isContainer = true)}>{t.serverDialog.kindContainer}</button
-        >
-      </div>
-    </div>
-
     <label class="field">
       <span>{t.serverDialog.name}</span>
       <input
@@ -243,7 +293,46 @@
       />
     </label>
 
-    {#if isContainer}
+    <div class="field">
+      <span>{t.serverDialog.protocol}</span>
+      <div class="segmented" role="radiogroup" aria-label={t.serverDialog.protocol}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={draft.protocol === 'ssh'}
+          onclick={() => setProtocol('ssh')}>{t.serverDialog.protocolSSH}</button
+        >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={draft.protocol === 'sftp'}
+          onclick={() => setProtocol('sftp')}>{t.serverDialog.protocolSFTP}</button
+        >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={draft.protocol === 'rdp'}
+          onclick={() => setProtocol('rdp')}>{t.serverDialog.protocolRDP}</button
+        >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={draft.protocol === 'container'}
+          onclick={() => setProtocol('container')}>{t.serverDialog.protocolContainer}</button
+        >
+      </div>
+    </div>
+    <p class="hint">
+      {draft.protocol === 'sftp'
+        ? t.serverDialog.protocolSFTPHint
+        : draft.protocol === 'rdp'
+          ? t.serverDialog.protocolRDPHint
+          : draft.protocol === 'container'
+            ? t.serverDialog.protocolContainerHint
+            : t.serverDialog.protocolSSHHint}
+    </p>
+
+    {#if draft.protocol === 'container'}
       <div class="field">
         <span>{t.serverDialog.runtime}</span>
         <div class="segmented" role="radiogroup" aria-label={t.serverDialog.runtime}>
@@ -305,6 +394,21 @@
         </label>
       </div>
 
+      {#if draft.protocol !== 'rdp' && creds.length > 0}
+        <label class="field">
+          <span>{t.serverDialog.savedLogin}</span>
+          <select
+            class="input"
+            value={draft.credentialID ?? ''}
+            onchange={(e) => pickLogin(e.currentTarget.value)}
+          >
+            <option value="">{t.serverDialog.savedLoginNone}</option>
+            {#each creds as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+          </select>
+          {#if draft.credentialID}<small>{t.serverDialog.savedLoginHint}</small>{/if}
+        </label>
+      {/if}
+
       <label class="field">
         <span>{t.serverDialog.user}</span>
         <input
@@ -313,57 +417,106 @@
           autocapitalize="off"
           spellcheck="false"
           bind:value={draft.user}
+          oninput={leaveLogin}
         />
       </label>
 
-      <div class="field">
-        <span>{t.serverDialog.auth}</span>
-        <div class="segmented" role="radiogroup" aria-label={t.serverDialog.auth}>
-          {#each auths as a (a.value)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={draft.auth === a.value}
-              onclick={() => (draft.auth = a.value)}>{a.label}</button
-            >
-          {/each}
-        </div>
-      </div>
-
-      {#if draft.auth === 'agent'}
-        <p class="hint">{t.serverDialog.authAgentHint}</p>
-      {:else if draft.auth === 'key'}
+      {#if draft.protocol === 'rdp'}
         <label class="field">
-          <span>{t.serverDialog.keyPath}</span>
-          <input class="input mono" required spellcheck="false" bind:value={draft.keyPath} />
-          <small>{t.serverDialog.keyPathHint}</small>
-        </label>
-        <label class="field">
-          <span>{t.serverDialog.passphrase}</span>
-          <input class="input" type="password" autocomplete="off" bind:value={draft.passphrase} />
-          <small
-            >{editing?.hasPassphrase
-              ? t.serverDialog.secretSaved
-              : t.serverDialog.secretHint}</small
-          >
-        </label>
-      {:else if draft.auth === 'password'}
-        <label class="field">
-          <span>{t.serverDialog.password}</span>
+          <span>{t.serverDialog.domain}</span>
           <input
             class="input"
-            type="password"
-            autocomplete="off"
-            required={!editing?.hasPassword}
-            bind:value={draft.password}
+            autocapitalize="off"
+            spellcheck="false"
+            maxlength="64"
+            bind:value={draft.domain}
           />
+          <small>{t.serverDialog.domainHint}</small>
+        </label>
+        <label class="field">
+          <span>{t.serverDialog.password}</span>
+          <input class="input" type="password" autocomplete="off" bind:value={draft.password} />
           <small
             >{editing?.hasPassword ? t.serverDialog.secretSaved : t.serverDialog.secretHint}</small
           >
+          <small>{t.serverDialog.passwordWindows}</small>
+          <small>{t.serverDialog.passwordLinux}</small>
         </label>
+      {:else}
+        <div class="field">
+          <span>{t.serverDialog.auth}</span>
+          <div class="segmented" role="radiogroup" aria-label={t.serverDialog.auth}>
+            {#each auths as a (a.value)}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={draft.auth === a.value}
+                onclick={() => {
+                  draft.auth = a.value
+                  leaveLogin()
+                }}>{a.label}</button
+              >
+            {/each}
+          </div>
+        </div>
+
+        {#if draft.auth === 'agent'}
+          <p class="hint">{t.serverDialog.authAgentHint}</p>
+        {:else if draft.auth === 'key'}
+          <label class="field">
+            <span>{t.serverDialog.keyPath}</span>
+            <input class="input mono" required spellcheck="false" bind:value={draft.keyPath} />
+            <small>{t.serverDialog.keyPathHint}</small>
+          </label>
+          <label class="field">
+            <span>{t.serverDialog.passphrase}</span>
+            <input class="input" type="password" autocomplete="off" bind:value={draft.passphrase} />
+            <small
+              >{editing?.hasPassphrase
+                ? t.serverDialog.secretSaved
+                : t.serverDialog.secretHint}</small
+            >
+          </label>
+        {:else if draft.auth === 'password'}
+          <label class="field">
+            <span>{t.serverDialog.password}</span>
+            <input
+              class="input"
+              type="password"
+              autocomplete="off"
+              required={!editing?.hasPassword && !pickedSecret}
+              bind:value={draft.password}
+            />
+            <small
+              >{editing?.hasPassword
+                ? t.serverDialog.secretSaved
+                : t.serverDialog.secretHint}</small
+            >
+          </label>
+        {/if}
+
+        {#if !draft.credentialID}
+          <label class="check">
+            <input type="checkbox" bind:checked={keepAsLogin} />
+            <span>{t.serverDialog.keepLogin}</span>
+          </label>
+          {#if keepAsLogin}
+            <label class="field">
+              <span>{t.serverDialog.loginName}</span>
+              <input
+                class="input"
+                required
+                maxlength="64"
+                placeholder={draft.user ? `${draft.user} (${draft.auth})` : ''}
+                bind:value={loginName}
+              />
+              <small>{t.serverDialog.keepLoginHint}</small>
+            </label>
+          {/if}
+        {/if}
       {/if}
 
-      {#if jumpTargets.length > 0}
+      {#if draft.protocol !== 'rdp' && jumpTargets.length > 0}
         <label class="field">
           <span>{t.serverDialog.jump}</span>
           <select class="input" bind:value={draft.jumpID}>
@@ -376,7 +529,7 @@
         </label>
       {/if}
 
-      {#if !draft.jumpID}
+      {#if draft.protocol !== 'rdp' && !draft.jumpID}
         <details class="field" open={draft.proxyCommand !== ''}>
           <summary>{t.serverDialog.proxy}</summary>
           <input
@@ -443,6 +596,17 @@
         placeholder={t.serverDialog.groupPlaceholder}
       />
       <small>{t.serverDialog.groupHint}</small>
+    </label>
+
+    <label class="field">
+      <span>{t.serverDialog.notes}</span>
+      <textarea
+        class="input notes"
+        rows="4"
+        maxlength={MAX_NOTES_LENGTH}
+        bind:value={draft.notes}
+        placeholder={t.serverDialog.notesPlaceholder}></textarea>
+      <small>{t.serverDialog.notesHint}</small>
     </label>
 
     <div class="field">
@@ -531,6 +695,14 @@
 </Dialog>
 
 <style>
+  /* Room for a few lines of Markdown; it grows by hand. */
+  .notes {
+    resize: vertical;
+    min-height: 72px;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+
   .form {
     display: flex;
     flex-direction: column;
@@ -759,5 +931,12 @@
 
   .spacer {
     flex: 1;
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-sm);
   }
 </style>

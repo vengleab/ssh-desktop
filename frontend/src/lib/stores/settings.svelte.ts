@@ -9,8 +9,18 @@ import {
   presetMatching,
   type StoredPerf,
 } from '../perf'
+import { isLinux } from '../shell/platform'
 import { DEFAULT_STATS, STAT_IDS, type StatId } from '../shell/statIds'
-import { load, save } from './persist'
+import {
+  allMascots,
+  DEFAULT_MASCOTS,
+  isMascotChoice,
+  MASCOT_STATS,
+  type MascotChoice,
+  type MascotChoices,
+  type MascotStat,
+} from '../mascot/mood'
+import { initPersist, load, save } from './persist'
 
 export const WALLPAPER_ACCENTS = [
   '#8fb2ff',
@@ -196,7 +206,9 @@ interface SettingsData extends StoredPerf {
   terminalScrollback: TerminalScrollback
   terminalPrompt: boolean
   terminalAbbrev: boolean
+  terminalRightClickActs: boolean
   monoFont: MonoFont
+  systemMonoFont: string
   dockSize: DockSize
   dockAutohide: boolean
   dockPosition: DockPosition
@@ -204,6 +216,10 @@ interface SettingsData extends StoredPerf {
   /** Null until the first launch of a build that has the setting. */
   startup: StartupView | null
   menubarStats: StatId[]
+  /** The order of every reading in the bar, shown or not. */
+  menubarOrder?: StatId[]
+  /** The character that stands for each load in the menu bar; 'off' keeps that ring. */
+  menubarMascots: MascotChoices
   alertMem: number
   alertDisk: number
   alertHold: number
@@ -219,6 +235,11 @@ interface SettingsData extends StoredPerf {
   /** Whether Davish asks for a sudo password at all (#284); off, it only uses root or sudo without one. */
   sudoPrompt: boolean
   autoUpdate: boolean
+  /** Git shows authors' pictures from GitHub and Gravatar; off, initials only. */
+  gitAvatars: boolean
+  /** The davish.app account (sign-in and sync, beta) is turned on on this
+   * computer. Off by default (spec 8.6): nothing of sync runs until then. */
+  syncBeta: boolean
 }
 
 /** The choices for forgetting an unused sudo password, in minutes; 0 is never. */
@@ -242,13 +263,18 @@ const defaults: SettingsData = {
   terminalScrollback: DEFAULT_SCROLLBACK,
   terminalPrompt: true,
   terminalAbbrev: true,
+  // Windows terminals copy and paste with the right button; on Linux the menu
+  // opens, as most terminals there do.
+  terminalRightClickActs: !isLinux,
   monoFont: 'jetbrains',
+  systemMonoFont: '',
   dockSize: 'medium',
   dockAutohide: false,
   dockPosition: 'bottom',
   dockTransparent: false,
   startup: null,
   menubarStats: [...DEFAULT_STATS],
+  menubarMascots: { ...DEFAULT_MASCOTS },
   alertMem: ALERTS.defaults.mem,
   alertDisk: ALERTS.defaults.disk,
   alertHold: ALERTS.defaults.hold,
@@ -263,6 +289,8 @@ const defaults: SettingsData = {
   sudoForgetAfter: 15,
   sudoPrompt: true,
   autoUpdate: true,
+  gitAvatars: false,
+  syncBeta: false,
 }
 
 function fields(
@@ -303,6 +331,12 @@ class Settings {
   #bootWebKit = { noDmabuf: false, noCompositing: false }
 
   constructor() {
+    const knobs = this.#read()
+    this.#bootWebKit = { noDmabuf: knobs.noDmabuf, noCompositing: knobs.noCompositing }
+  }
+
+  /** Takes the stored settings as the ones in use; returns their knobs. */
+  #read(): Knobs {
     const raw = load<StoredPerf | null>('settings', null)
     const migrated = migratePerf(raw)
     const base = raw && typeof raw === 'object' ? { ...defaults, ...raw } : { ...defaults }
@@ -312,10 +346,17 @@ class Settings {
       perfLater: migrated.later,
       ...fields(migrated.knobs),
     }
-    this.#bootWebKit = {
-      noDmabuf: migrated.knobs.noDmabuf,
-      noCompositing: migrated.knobs.noCompositing,
-    }
+    return migrated.knobs
+  }
+
+  /**
+   * Picks up settings Go wrote into settings.json (an import), so the next
+   * change does not write the old ones back over them. The WebKit flags this
+   * process started with stay as they were.
+   */
+  async reload() {
+    await initPersist()
+    this.#read()
   }
 
   get theme(): Theme {
@@ -391,6 +432,16 @@ class Settings {
   get terminalPrompt() {
     return this.#data.terminalPrompt !== false
   }
+  /**
+   * Whether a right click in the terminal acts at once — copy a selection,
+   * else paste — instead of opening the menu. Ctrl or Alt opens the menu in
+   * either case, as does a program that reads the mouse itself (tmux, vim).
+   * On by default on Windows, off on Linux, where the menu is the habit.
+   */
+  get terminalRightClickActs() {
+    const v = this.#data.terminalRightClickActs
+    return typeof v === 'boolean' ? v : !isLinux
+  }
   get terminalGpu() {
     return this.#data.terminalGpu === true
   }
@@ -430,14 +481,14 @@ class Settings {
   get terminalBlink() {
     return this.#data.terminalBlink === true
   }
-  /** The family the person named for Terminal only; empty for the app's monospace font. */
+  /** The family the person named for Terminal only; empty uses the app's monospace font. */
   get terminalFont() {
     return cleanFontName(this.#data.terminalFont)
   }
-  /** The CSS font-family of Terminal: the named font if installed, then monoFamily. */
+  /** The CSS font-family of Terminal: its override first, then monoFamily. */
   get terminalFontFamily() {
-    const name = this.terminalFont
-    return name ? `'${name}', ${this.monoFamily}` : this.monoFamily
+    const custom = this.terminalFont
+    return custom ? `'${custom}', ${this.monoFamily}` : this.monoFamily
   }
   get terminalScrollback(): TerminalScrollback {
     return clampScrollback(this.#data.terminalScrollback)
@@ -448,9 +499,15 @@ class Settings {
   get monoFont(): MonoFont {
     return this.#data.monoFont in MONO_FAMILIES ? this.#data.monoFont : 'jetbrains'
   }
-  /** The CSS font-family of monoFont. */
+  /** The installed family chosen for the System monospace option. */
+  get systemMonoFont() {
+    return cleanFontName(this.#data.systemMonoFont)
+  }
+  /** The CSS font-family of the global monospace setting. */
   get monoFamily() {
-    return MONO_FAMILIES[this.monoFont]
+    const custom = this.monoFont === 'system' ? this.systemMonoFont : ''
+    const fallback = MONO_FAMILIES[this.monoFont]
+    return custom ? `'${custom}', ${fallback}` : fallback
   }
   get dockSize(): DockSize {
     return this.#data.dockSize in DOCK_SIZES ? this.#data.dockSize : 'medium'
@@ -487,6 +544,29 @@ class Settings {
   get menubarStats(): StatId[] {
     const ids = this.#data.menubarStats
     return Array.isArray(ids) ? STAT_IDS.filter((id) => ids.includes(id)) : [...DEFAULT_STATS]
+  }
+  /** Every reading in bar order: the saved order, then any the saved one lacks. */
+  get menubarOrder(): StatId[] {
+    const saved: unknown[] = Array.isArray(this.#data.menubarOrder) ? this.#data.menubarOrder : []
+    return [...new Set([...saved, ...STAT_IDS])].filter((id): id is StatId =>
+      (STAT_IDS as readonly unknown[]).includes(id),
+    )
+  }
+  /** The mascot of each reading in the menu bar, or 'off' for its ring; anything else is the default. */
+  get menubarMascots(): MascotChoices {
+    const raw: Partial<Record<MascotStat, unknown>> = this.#data.menubarMascots ?? {}
+    const out = { ...DEFAULT_MASCOTS }
+    for (const stat of MASCOT_STATS) {
+      const v = raw[stat]
+      if (isMascotChoice(v)) out[stat] = v
+    }
+    return out
+  }
+  setMascot(stat: MascotStat, choice: MascotChoice) {
+    this.set('menubarMascots', { ...this.menubarMascots, [stat]: choice })
+  }
+  setAllMascots(choice: MascotChoice) {
+    this.set('menubarMascots', allMascots(choice))
   }
   get alertMem() {
     return clampPct(this.#data.alertMem, ALERTS.defaults.mem)
@@ -529,6 +609,19 @@ class Settings {
   /** Look for a new Davish on GitHub on its own (ADR 0009). */
   get autoUpdate() {
     return this.#data.autoUpdate !== false
+  }
+
+  /**
+   * Git asks GitHub and Gravatar for authors' pictures. Off until turned on:
+   * besides the servers, Davish only talks to GitHub Releases on its own.
+   */
+  get gitAvatars() {
+    return this.#data.gitAvatars === true
+  }
+
+  /** Sign-in, sync and the account card are on on this computer. */
+  get syncBeta() {
+    return this.#data.syncBeta === true
   }
 
   /** Idle minutes before the app locks; 0 is never. */

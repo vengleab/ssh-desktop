@@ -1,7 +1,11 @@
 package app
 
 import (
+	"errors"
+
+	"davish/internal/apperr"
 	"davish/internal/conn"
+	"davish/internal/rdp"
 	"davish/internal/store"
 )
 
@@ -20,9 +24,10 @@ type ServerInput struct {
 	store.Server
 	Password   string `json:"password"`
 	Passphrase string `json:"passphrase"`
-	// ProxyTyped is set when the user typed or changed the proxy command in
-	// the dialog, which makes it theirs to run (ADR 0031). Imports leave it unset.
-	ProxyTyped bool `json:"proxyTyped"`
+	// CredentialID is the saved credential picked in the form (ADR 0045):
+	// its password or passphrase is copied to the server unless one was
+	// typed.
+	CredentialID string `json:"credentialID,omitempty"`
 }
 
 // ListServers returns saved servers in display order with their state.
@@ -39,13 +44,22 @@ func (a *App) ListServers() ([]ServerView, error) {
 }
 
 // SaveServer adds or updates a server and stores any secret given with it.
+// A new or changed proxy command is saved unconfirmed: the caller cannot
+// vouch for it, so the user confirms it before it first runs (ADR 0031).
 func (a *App) SaveServer(in ServerInput) (ServerView, error) {
 	if err := a.lock.Check(); err != nil {
 		return ServerView{}, err
 	}
-	srv, err := a.store.SaveWith(a.ctx, in.Server, store.SaveOptions{ProxyTyped: in.ProxyTyped})
+	var prev store.Server
+	if in.ID != "" {
+		prev, _ = a.store.Server(a.ctx, in.ID) //nolint:errcheck // a new id has no previous endpoint
+	}
+	srv, err := a.store.Save(a.ctx, in.Server)
 	if err != nil {
 		return ServerView{}, err
+	}
+	if prev.RDP() && (prev.Host != srv.Host || prev.Port != srv.Port || !srv.RDP()) {
+		rdp.Forget(prev.Host, prev.Port)
 	}
 	if in.Password != "" {
 		if err := a.secrets.Set(srv.ID, store.SecretPassword, in.Password); err != nil {
@@ -54,6 +68,11 @@ func (a *App) SaveServer(in ServerInput) (ServerView, error) {
 	}
 	if in.Passphrase != "" {
 		if err := a.secrets.Set(srv.ID, store.SecretPassphrase, in.Passphrase); err != nil {
+			return ServerView{}, err
+		}
+	}
+	if in.CredentialID != "" && in.Password == "" && in.Passphrase == "" {
+		if err := a.store.UseCredential(a.ctx, srv.ID, in.CredentialID); err != nil {
 			return ServerView{}, err
 		}
 	}
@@ -84,8 +103,43 @@ func (a *App) DeleteServer(id string) error {
 	if err := a.lock.Check(); err != nil {
 		return err
 	}
+	if srv, err := a.store.Server(a.ctx, id); err == nil && srv.RDP() {
+		rdp.Forget(srv.Host, srv.Port)
+	}
 	a.conns.Disconnect(id)
 	return a.store.Delete(a.ctx, id)
+}
+
+// LaunchRDP opens server id in the system Remote Desktop client. The saved
+// password, if any, comes from the keychain and is not placed on a command
+// line or in a file.
+func (a *App) LaunchRDP(id string) error {
+	if err := a.lock.Check(); err != nil {
+		return err
+	}
+	srv, err := a.store.Server(a.ctx, id)
+	if err != nil {
+		return err
+	}
+	if !srv.RDP() {
+		return apperr.New(apperr.InvalidInput, "this server is not a Remote Desktop connection")
+	}
+	pw, err := a.secrets.Get(id, store.SecretPassword)
+	if errors.Is(err, store.ErrNoSecret) {
+		pw, err = "", nil
+	}
+	if err != nil {
+		return err
+	}
+	err = rdp.Launch(rdp.Request{
+		Host: srv.Host, Port: srv.Port, User: srv.User, Domain: srv.Domain, Password: pw,
+	})
+	if err != nil {
+		a.log.Warn("rdp launch failed", "server", id, "err", err)
+		return err
+	}
+	a.log.Info("rdp launch", "server", id, "host", srv.Host, "port", srv.Port)
+	return nil
 }
 
 // ReorderServers sets the display order.
@@ -121,6 +175,25 @@ func (a *App) AcceptHostKey(id, fingerprint string) error {
 	// keys, a refused login) shows in the server's own error dialog through
 	// conn:status; returning it here put it in the host key dialog too, as
 	// "Something went wrong" over a step that had worked.
+	_ = a.conns.Connect(a.ctx, id) //nolint:errcheck // reported through conn:status
+	return nil
+}
+
+// HostKeyChange shows the key a server presented when it no longer matched
+// the pinned one, and the pinned keys a replacement would remove.
+func (a *App) HostKeyChange(id string) (conn.HostKeyChange, error) {
+	return a.conns.HostKeyChange(id)
+}
+
+// ReplaceHostKey removes the pinned keys the person saw (old) and trusts the
+// new key, then connects. Both lists must still match what was shown.
+func (a *App) ReplaceHostKey(id, fingerprint string, old []string) error {
+	if err := a.lock.Check(); err != nil {
+		return err
+	}
+	if err := a.conns.ReplaceHostKey(id, fingerprint, old); err != nil {
+		return err
+	}
 	_ = a.conns.Connect(a.ctx, id) //nolint:errcheck // reported through conn:status
 	return nil
 }

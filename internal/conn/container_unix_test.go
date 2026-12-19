@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"davish/internal/platform"
+	"davish/internal/store"
 )
 
 // fakeDocker runs `docker exec … NAME CMD…` here, on this computer.
@@ -40,7 +41,7 @@ func TestConnectContainer(t *testing.T) {
 	t.Setenv("HOME", home)
 
 	st := &statusLog{}
-	m := NewManager(oneServer{ID: "c", Name: "app", Container: "app", ContainerKind: "docker", Host: "app"},
+	m := NewManager(oneServer{ID: "c", Name: "app", Protocol: store.ProtocolContainer, Container: "app", ContainerKind: "docker", Host: "app"},
 		passphraseOnly(""), NewHostKeys(filepath.Join(t.TempDir(), "known_hosts")), st, slog.New(slog.DiscardHandler), Options{})
 	t.Cleanup(m.Close)
 	if err := m.Connect(context.Background(), "c"); err != nil {

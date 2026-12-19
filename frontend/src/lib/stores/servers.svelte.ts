@@ -1,13 +1,21 @@
-import { onConnStatus, onHostKeyPrompt, type HostKeyPrompt } from '../api/events'
+import {
+  onConnStatus,
+  onHostKeyPrompt,
+  onLoginCheck,
+  type HostKeyPrompt,
+  type LoginCheck,
+} from '../api/events'
 import { type ErrorCode, toUserError } from '../api/errors'
 import { hasRuntime } from '../api/runtime'
 import * as api from '../api/servers'
 import { t } from '../i18n'
-import type { ConnState, Platform, ServerDraft, ServerInfo } from '../api/servers'
+import type { ConnState, Platform, ServerDraft, ServerInfo, ServerProtocol } from '../api/servers'
 import { displayOrder } from '../shell/groups'
+import { dockPins } from './dock.svelte'
 import { load, save } from './persist'
 import { settings, type StartupView } from './settings.svelte'
 import { shortcuts } from './shortcuts.svelte'
+import { workspaceToOpen } from './workspace'
 
 export type { ConnState, Platform }
 
@@ -31,8 +39,30 @@ const demoServers: Server[] = [
     port: 22,
     user: 'dangth',
     auth: 'agent',
-    tag: 'prod',
-    color: '#d6455a',
+    hasPassword: false,
+    hasPassphrase: false,
+    state: 'connected',
+  },
+  {
+    id: 'shop-web',
+    name: 'shop-web',
+    distro: 'debian',
+    host: 'web.shop.example',
+    port: 22,
+    user: 'deploy',
+    auth: 'agent',
+    hasPassword: false,
+    hasPassphrase: false,
+    state: 'connected',
+  },
+  {
+    id: 'shop-db',
+    name: 'shop-db',
+    distro: 'rocky',
+    host: 'db.shop.example',
+    port: 22,
+    user: 'deploy',
+    auth: 'agent',
     hasPassword: false,
     hasPassphrase: false,
     state: 'connected',
@@ -63,6 +93,8 @@ class Servers {
   activeId = $state(load('activeServer', { id: '' }).id || (hasRuntime ? '' : 'dangth-vps'))
   /** A host key waiting for the user to accept it. */
   hostKeyPrompt = $state<HostKeyPrompt | null>(null)
+  /** A sign-in the server waits for during login, with its link (#432). */
+  loginCheck = $state<LoginCheck | null>(null)
   /** A proxy command waiting for the user to see it before it runs (ADR 0031). */
   proxyPrompt = $state<{ serverID: string; name: string; command: string; hash: string } | null>(
     null,
@@ -71,12 +103,40 @@ class Servers {
   failureOf = $state<string | null>(null)
   /** True once the list has been loaded from Go (always true in a browser). */
   ready = $state(!hasRuntime)
+  // Servers a Connect all run is connecting (#282): a new host key, a proxy
+  // command to confirm or a failure waits in the run's summary instead of
+  // opening one dialog after another. Kept until the run ends, as the
+  // status event can come after the connect call returns.
+  #hushed = new Set<string>()
+
+  /** Keeps ids from opening dialogs until the returned function is called. */
+  hush(ids: readonly string[]): () => void {
+    for (const id of ids) this.#hushed.add(id)
+    return () => {
+      for (const id of ids) this.#hushed.delete(id)
+    }
+  }
 
   active = $derived(this.list.find((s) => s.id === this.activeId))
 
   /** The server's OS; 'unknown' until it has connected. */
   platformOf(id: string): Platform {
     return this.list.find((s) => s.id === id)?.platform ?? 'unknown'
+  }
+
+  /** SSH unless the server was saved as SFTP-only, Remote Desktop or a container. */
+  protocolOf(id: string): ServerProtocol {
+    return this.list.find((s) => s.id === id)?.protocol ?? 'ssh'
+  }
+
+  /** True when the server must not run a command. */
+  sftpOnly(id: string): boolean {
+    return this.protocolOf(id) === 'sftp'
+  }
+
+  /** True when the server opens in Remote Desktop, not in this desktop. */
+  rdp(id: string): boolean {
+    return this.protocolOf(id) === 'rdp'
   }
 
   /** What the app opened with, once init has read the setting. */
@@ -94,24 +154,41 @@ class Servers {
       s.error = st.error ? toUserError(st.error).code : undefined
       s.errorMessage = st.error?.message
       s.errorDetail = st.detail
+      // The login the sign-in was for has ended, one way or the other.
+      if (this.loginCheck?.serverID === s.id && st.state !== 'connecting') this.loginCheck = null
       // A new host key and a proxy command nobody confirmed have their own
       // dialogs; every other failure opens the error dialog, so the cause can
       // be read and copied.
+      if (this.#hushed.has(s.id)) return
       if (st.state === 'failed' && s.error === 'CONN_PROXY_UNCONFIRMED') void this.askProxy(s.id)
       else if (st.state === 'failed' && s.error !== 'CONN_HOSTKEY_UNKNOWN') this.failureOf = s.id
       else if (this.failureOf === s.id && st.state !== 'failed') this.failureOf = null
     })
-    const offPrompt = onHostKeyPrompt((p) => (this.hostKeyPrompt = p))
+    const offPrompt = onHostKeyPrompt((p) => {
+      if (!this.#hushed.has(p.serverID)) this.hostKeyPrompt = p
+    })
+    // Shown even during Connect all: the login waits for the person, and
+    // nothing else would tell them.
+    const offCheck = onLoginCheck((c) => {
+      this.loginCheck = c
+    })
     await this.reload()
     this.ready = true
-    if (!this.active) this.activeId = this.list[0]?.id ?? ''
+    // Restoring the last server must not start Remote Desktop. An RDP id,
+    // or none, opens the first server that is not RDP.
+    const open = workspaceToOpen(this.list, this.activeId)
+    if (open !== this.activeId) {
+      this.activeId = open
+      save('activeServer', { id: open })
+    }
     // #273, #281: only "last" connects on its own; "all" opens the overview
     // (Desktop does that) and "none" waits for a click.
     this.launchView = settings.settleStartup(this.list.length > 0)
-    if (this.launchView === 'last') void this.ensureConnected(this.activeId)
+    if (this.launchView === 'last' && this.activeId) void this.ensureConnected(this.activeId)
     return () => {
       offStatus()
       offPrompt()
+      offCheck()
     }
   }
 
@@ -120,10 +197,31 @@ class Servers {
   }
 
   select(id: string) {
-    if (!this.list.some((s) => s.id === id)) return
+    const s = this.list.find((x) => x.id === id)
+    if (!s) return
+    // Remote Desktop is not a workspace. The card opens mstsc or FreeRDP.
+    if (s.protocol === 'rdp') {
+      void this.openRDP(id)
+      return
+    }
     this.activeId = id
     save('activeServer', { id })
     void this.ensureConnected(id)
+  }
+
+  /** Starts the system Remote Desktop client. A failure opens the error dialog. */
+  async openRDP(id: string): Promise<void> {
+    try {
+      await api.launchRDP(id)
+    } catch (err) {
+      const u = toUserError(err)
+      const s = this.list.find((x) => x.id === id)
+      if (s) {
+        s.error = u.code
+        s.errorMessage = u.message
+      }
+      this.failureOf = id
+    }
   }
 
   /** `⌘1…⌘9`: by the order the server menu shows, which is folder by folder. */
@@ -135,7 +233,14 @@ class Servers {
   /** Connects a server that is idle or failed; errors land on the server. */
   async ensureConnected(id: string) {
     const s = this.list.find((x) => x.id === id)
-    if (!hasRuntime || !s || (s.state !== 'disconnected' && s.state !== 'failed')) return
+    // Connecting an RDP server over SSH fails, and must not start the client.
+    if (
+      !hasRuntime ||
+      !s ||
+      s.protocol === 'rdp' ||
+      (s.state !== 'disconnected' && s.state !== 'failed')
+    )
+      return
     s.error = s.errorMessage = s.errorDetail = undefined
     try {
       await api.connect(id)
@@ -175,11 +280,57 @@ class Servers {
     }
   }
 
+  /** Imports PuTTY sessions and returns the servers added; throws a UserError. */
+  async importPutty(names: string[]): Promise<Server[]> {
+    try {
+      return await api.importPutty(names)
+    } finally {
+      await this.reload()
+    }
+  }
+
+  /** Imports Tabby profiles by id and returns the servers added; throws a UserError. */
+  async importTabby(path: string, ids: string[]): Promise<Server[]> {
+    try {
+      return await api.importTabby(path, ids)
+    } finally {
+      await this.reload()
+    }
+  }
+
+  /** Imports Voltius connections by id and returns the servers added; throws a UserError. */
+  async importVoltius(path: string, ids: string[], withPasswords: boolean): Promise<Server[]> {
+    try {
+      return await api.importVoltius(path, ids, withPasswords)
+    } finally {
+      await this.reload()
+    }
+  }
+
+  /** Imports FinalShell connections by id and returns the servers added; throws a UserError. */
+  async importFinalShell(dir: string, ids: string[]): Promise<Server[]> {
+    try {
+      return await api.importFinalShell(dir, ids)
+    } finally {
+      await this.reload()
+    }
+  }
+
   async remove(id: string) {
     await api.deleteServer(id)
     shortcuts.forgetServer(id)
+    dockPins.forgetServer(id)
     await this.reload()
-    if (this.activeId === id) this.select(this.list[0]?.id ?? '')
+    // select() on an RDP server starts the client. Deleting the open
+    // server must not do that, including when the first one left is RDP.
+    if (this.activeId === id) {
+      const next = workspaceToOpen(this.list, '')
+      if (next) this.select(next)
+      else {
+        this.activeId = ''
+        save('activeServer', { id: '' })
+      }
+    }
   }
 
   async reorder(ids: string[]) {
@@ -218,6 +369,13 @@ class Servers {
 
   rejectHostKey() {
     this.hostKeyPrompt = null
+  }
+
+  /** Gives up on the sign-in the server waits for, and on that login. */
+  async cancelLoginCheck() {
+    const c = this.loginCheck
+    this.loginCheck = null
+    if (c) await this.disconnect(c.serverID)
   }
 
   /** Shows the command a server would run on this computer and asks first. */

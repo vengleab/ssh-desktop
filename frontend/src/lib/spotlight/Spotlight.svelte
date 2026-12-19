@@ -14,7 +14,7 @@
   import Icon from '../ui/Icon.svelte'
   import type { IconName } from '../ui/icons'
   import { portal } from '../ui/portal'
-  import { openFileInEditor, openFilesAt, openSelected, openTerminalAt } from '../wm/intents.svelte'
+  import { openFileInEditor, openFilesAt, openSelected, typeOwnCommand } from '../wm/intents.svelte'
   import { wm } from '../wm/windowManager.svelte'
   import { type Candidate, intent, rank } from './search'
 
@@ -50,7 +50,12 @@
       ui.spotlightSeed = ''
       index = 0
       requestAnimationFrame(() => input?.focus())
-      if (!connected) return
+      if (!connected || servers.sftpOnly(serverID)) {
+        units = []
+        containers = []
+        programs = []
+        return
+      }
       const id = serverID
       // Loaded on first open: the backends carry the preview's demo data,
       // which the first screen has no use for.
@@ -76,10 +81,14 @@
   })
 
   function appItems(): Item[] {
-    const extra = ['deploy', 'database', 'audit', 'transfers']
+    const extra = ['deploy', 'database', 'ollama', 'audit', 'transfers']
       .map((id) => getApp(id))
       .filter((a) => a !== undefined)
-    return availableOn([...dockApps, ...extra], servers.platformOf(serverID)).map((a) => ({
+    return availableOn(
+      [...dockApps, ...extra],
+      servers.platformOf(serverID),
+      servers.protocolOf(serverID),
+    ).map((a) => ({
       kind: 'app',
       id: a.id,
       label: a.label,
@@ -126,7 +135,7 @@
         id: want.command,
         label: t.spotlight.typeCommand(want.command),
         icon: 'terminal',
-        run: () => openTerminalAt(serverID, undefined, want.command),
+        run: () => typeOwnCommand(serverID, want.command),
       })
     // Saved commands are typed at the prompt, never run (.claude/docs/SECURITY.md).
     if (connected)
@@ -137,7 +146,7 @@
           label: s.name,
           detail: s.command,
           icon: 'terminal',
-          run: () => openTerminalAt(serverID, undefined, s.command),
+          run: () => typeOwnCommand(serverID, s.command),
         })
     for (const u of units)
       all.push({

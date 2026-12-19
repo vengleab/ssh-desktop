@@ -7,6 +7,8 @@
     icon: IconName
     /** Shown dimmed and never chosen. */
     disabled?: boolean
+    /** Hover text, including why a dimmed petal cannot be chosen. */
+    title?: string
     /** Choices in the outer ring beyond this petal. */
     children?: { id: string; label: string }[]
   }
@@ -107,6 +109,7 @@
       style={at(mid, (a0 + a1) / 2)}
       role="menuitem"
       aria-disabled={item.disabled}
+      title={item.title}
     >
       <Icon name={item.icon} size={17} />
       <span>{item.label}</span>
@@ -128,7 +131,11 @@
   {/if}
 
   <div class="center" style={at(0, 0)}><Icon name={icon} size={18} /></div>
-  <div class="title glass glass-strong" style:top="{R + RADII.outer + 10}px">
+  <!-- Below the outer ring while one is open, so it never covers a choice. -->
+  <div
+    class="title glass glass-strong"
+    style:top="{R + (subs.length ? RADII.ring : RADII.outer) + 10}px"
+  >
     <strong>{title}</strong>
     {#if hint}<span>{hint}</span>{/if}
   </div>
@@ -235,21 +242,27 @@
     flex-direction: column;
     align-items: center;
     gap: 2px;
+    /* Sized by its text, not by the 50% of the menu left of it. */
+    width: max-content;
     max-width: 320px;
     padding: 5px 12px;
     border-radius: var(--item-radius);
     font-size: var(--text-sm);
-    white-space: nowrap;
+    transition: top var(--dur-fast) var(--ease-out);
   }
 
   .title strong {
     max-width: 100%;
     overflow: hidden;
+    white-space: nowrap;
     text-overflow: ellipsis;
   }
 
+  /* Hints run longer than the box in most languages: wrap, don't spill. */
   .title span {
     font-size: var(--text-xs);
     color: var(--fg-muted);
+    text-align: center;
+    text-wrap: balance;
   }
 </style>

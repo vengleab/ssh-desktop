@@ -58,6 +58,26 @@ const list: Container[] = (
     ],
     ['migrate', 'myapp/api:2.4.1', 'exited', 'Exited (0) 3 days ago', '', '3 days ago', '', ''],
     [
+      'docs-web',
+      'nginx:1.27-alpine',
+      'running',
+      'Up 5 days',
+      '127.0.0.1:8081->80/tcp',
+      '2 weeks ago',
+      '',
+      '',
+    ],
+    [
+      'proxy-manager',
+      'jc21/nginx-proxy-manager:2.11.3',
+      'running',
+      'Up 5 days',
+      '0.0.0.0:81->81/tcp',
+      '2 months ago',
+      '',
+      '',
+    ],
+    [
       'zalo-oa-gateway',
       'davitek/zalo-gateway:latest',
       'running',
@@ -138,7 +158,11 @@ export function mockLogs(name: string): Promise<LogLine[]> {
   ])
 }
 
-export function mockPlan(name: string, action: ContainerAction): Promise<ActionPlan> {
+export function mockPlan(
+  _serverID: string,
+  name: string,
+  action: ContainerAction,
+): Promise<ActionPlan> {
   const command = `docker ${action} ${name}`
   return delay({ name, action, command, confirm: action !== 'start', sudo: `sudo ${command}` })
 }
@@ -208,7 +232,7 @@ export const mockImage = (_ref: string): Promise<ImageDetail> =>
     exposedPorts: ['3000/tcp'],
   })
 
-export const mockPlanImage = (ref: string): Promise<ImagePlan> =>
+export const mockPlanImage = (_serverID: string, ref: string): Promise<ImagePlan> =>
   delay({ ref, command: `docker rmi ${ref}`, run: `docker run --rm -it ${ref}` })
 
 export function mockRemoveImage(ref: string): Promise<void> {
@@ -235,7 +259,7 @@ let volumes: Volume[] = [
 
 export const mockVolumes = () => delay(volumes.map((v) => ({ ...v })))
 
-export const mockPlanVolume = (name: string): Promise<VolumePlan> =>
+export const mockPlanVolume = (_serverID: string, name: string): Promise<VolumePlan> =>
   delay({ name, command: `docker volume rm ${name}` })
 
 export function mockRemoveVolume(name: string): Promise<void> {
@@ -243,10 +267,10 @@ export function mockRemoveVolume(name: string): Promise<void> {
   return delay(undefined, 300)
 }
 
-export const mockPullCommand = (ref: string): Promise<string> =>
+export const mockPullCommand = (_serverID: string, ref: string): Promise<string> =>
   Promise.resolve(`docker pull ${ref}`)
 
-export function mockPlanRun(spec: RunSpec): Promise<RunPlan> {
+export function mockPlanRun(_serverID: string, spec: RunSpec): Promise<RunPlan> {
   const ports = spec.ports.map(
     (p) => `${p.host || '127.0.0.1'}:${p.hostPort || ''}:${p.containerPort}${p.udp ? '/udp' : ''}`,
   )
@@ -269,6 +293,7 @@ export function mockPlanRun(spec: RunSpec): Promise<RunPlan> {
 }
 
 export function mockComposeCommand(
+  _serverID: string,
   project: string,
   dir: string,
   file: string,

@@ -21,6 +21,7 @@ export const SERVERS_SIZE = { w: 980, h: 620 }
 export const SNIPPETS_SIZE = { w: 640, h: 520 }
 export const WIDGETS_SIZE = { w: 600, h: 500 }
 export const DATABASE_SIZE = { w: 640, h: 560 }
+export const VIEWER_SIZE = { w: 860, h: 600 }
 
 /** Shows the Transfers window in serverID's workspace. */
 export function openTransfers(serverID: string) {
@@ -58,6 +59,12 @@ export interface TerminalRequest {
   deploy?: string
   /** Press Enter after input: the user already confirmed it in a dialog. */
   run?: boolean
+  /**
+   * input is the user's own text (a saved command, or a line typed in
+   * Spotlight), typed as written, new lines included. Text Davish builds from what a server returns is never own:
+   * it goes through typeInput's check (GHSA-rxw6-gjr8-wqrr).
+   */
+  own?: boolean
 }
 
 /** Folders waiting for a terminal tab; the Terminal app takes them. */
@@ -87,6 +94,16 @@ export function openTerminalAt(
   run?: boolean,
 ) {
   terminalRequests.list.push({ serverID, dir, input, deploy, run })
+  focusTerminal(serverID)
+}
+
+/**
+ * Types the user's own command (a saved command, or a line typed in
+ * Spotlight) at the prompt of a new tab, as written: a saved command may hold
+ * several lines. Never for text built from a server's answer.
+ */
+export function typeOwnCommand(serverID: string, command: string) {
+  terminalRequests.list.push({ serverID, input: command, own: true })
   focusTerminal(serverID)
 }
 
@@ -179,9 +196,12 @@ export function openFilesAt(serverID: string, path: string) {
 }
 
 export interface SelectRequest {
-  appId: 'services' | 'docker' | 'packages' | 'keys' | 'disk' | 'browser'
+  appId: 'services' | 'docker' | 'packages' | 'keys' | 'disk' | 'browser' | 'nginx'
   serverID: string
-  /** A unit name, a container name, a program id, a Keys filter or a mount. */
+  /**
+   * A unit name, a container name, a program id, a Keys filter, a mount, or
+   * for nginx the upstream of a new site to offer.
+   */
   key: string
 }
 
@@ -211,6 +231,13 @@ export function openInBrowser(serverID: string, port: number) {
     title: t.apps.browser,
     size: BROWSER_SIZE,
   })
+}
+
+export const NGINX_SIZE = { w: 920, h: 600 }
+
+/** Opens Nginx on serverID with a new site offered for upstream (host:port). */
+export function publishSite(serverID: string, upstream: string) {
+  openSelected('nginx', serverID, upstream, { title: t.apps.nginx, size: NGINX_SIZE })
 }
 
 /** Opens appId on serverID with key selected, as Spotlight does. */

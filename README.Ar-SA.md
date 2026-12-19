@@ -22,7 +22,7 @@
 **العربية** · [English](README.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-CN.md) · **[davish.app](https://davish.app)**
 
 <p align="center">
-  <img src="assets/demo.gif" alt="عرض لملفات Davish والطرفية وDocker والمنافذ وأمان تسجيل الدخول وسجل Git عبر SSH" width="800">
+  <img src="assets/demo.webp" alt="عرض Davish: التنقل بين الخوادم، وحلقة الإجراءات في Files، وصورة وفيديو في العارض، وموجّه الطرفية مع فرع git، وسجل Git، وتصدير جدول قاعدة بيانات إلى الخادم وفتحه في المحرر، وموقع على الخادم في المتصفح، وDocker، وأدوات سطح المكتب، كل ذلك عبر SSH" width="800">
 </p>
 
 </div>
@@ -47,6 +47,7 @@
 - [الأوامر المحفوظة](FEATURES.md#saved-commands) تتيح إدخال أوامرك المتكررة في الطرفية بنقرة واحدة، أو اكتب `;` في سطر الأوامر لاختيار أحدها.
 - [سجل الأوامر](FEATURES.md#command-log) يعرض أوامر Davish ويصدّر التغييرات كسكربت يمكن تشغيله مرة أخرى عبر SSH.
 - [الملفات](FEATURES.md#files) تدعم SFTP والسحب والإفلات والنسخ بين الخوادم والبحث في الأسماء والمحتويات. اضغط مطولًا على ملف لإظهار قائمة إجراءاته.
+- [SFTP فقط](FEATURES.md#sftp-only): حساب استضافة يسمح بـ SFTP فقط يتصل بالطريقة نفسها ويفتح الملفات دون صدفة.
 - [المحرّر](FEATURES.md#editor) يستخدم CodeMirror ويدعم الحفظ الذرّي والنسخ الاحتياطية.
 - [السجلات](FEATURES.md#logs) تعرض سجلات النظام والملفات والحاويات مباشرةً، وتتيح البحث في السجل الكامل على الخادم.
 - [المراقبة](FEATURES.md#monitor) تعرض المعالج والذاكرة والأقراص والشبكة ومعالجات الرسومات والعمليات في خوادم Linux وWindows، وأرقام هذا الحاسوب نفسه قبل الاتصال بخادم.
@@ -60,6 +61,7 @@
 - [Nginx](FEATURES.md#nginx) يعرض المواقع وانتهاء شهادات TLS ويشغّل `nginx -t` قبل إعادة التحميل.
 - [الحزم](FEATURES.md#packages) تعرض التحديثات مع تقديم الإصلاحات الأمنية، وتقدّم أمر التثبيت عند غياب Docker أو nginx أو Git أو أحد أنظمة قواعد البيانات.
 - [قواعد البيانات](FEATURES.md#database) تدعم MariaDB وMySQL وPostgreSQL وMongoDB وSQLite. تشمل الاستعراض والإنشاء والنسخ والاستعادة وقراءة جداول SQLite، مع حفظ بيانات دخول MongoDB في سلسلة المفاتيح.
+- [Ollama](FEATURES.md#ollama) يعثر على Ollama في الحاويات وعلى الخادم، ويعرض النماذج وينزّلها ويحدّثها ويحذفها، مع ساحة لمحادثة نموذج.
 - [Git](FEATURES.md#git) يعرض الحالة والفروقات ومخطط الإيداعات ويدعم الجلب والسحب.
 - [اختصارات سطح المكتب](FEATURES.md#desktop-shortcuts) تتيح سحب سكربت مثل `deploy.sh` إلى سطح المكتب وتشغيله بنقرتين أو إيقافه بزر.
 
@@ -70,7 +72,7 @@
 - [الأقراص](FEATURES.md#disk) تعرض استهلاك المساحة كشجرة، وتوضّح البيانات التي تعذّر قياسها وسبب ذلك، وتتيح الحذف والتنظيف.
 - [الأمان](FEATURES.md#security) يعرض محاولات الدخول الفاشلة حسب الساعة والعنوان، والمستخدمين المستهدفين، والجلسات المفتوحة، وحالة ufw وfail2ban.
 - [مفاتيح SSH](FEATURES.md#ssh-keys) تتيح إدارة `authorized_keys` ومفاتيح النشر ومفاتيحك الخاصة.
-- [إعدادات SSH وAnsible وProxyJump](FEATURES.md#sshconfig-ansible-and-proxyjump) تتيح استيراد المضيفين من إعدادات SSH أو جرد INI والاتصال عبر خادم وسيط.
+- [إعدادات SSH وAnsible وProxyJump](FEATURES.md#sshconfig-ansible-and-proxyjump) تتيح استيراد المضيفين من إعدادات SSH أو جرد INI أو PuTTY أو Tabby أو Voltius أو FinalShell والاتصال عبر خادم وسيط.
 
 **سطح المكتب**
 
@@ -107,17 +109,20 @@ sudo apt install ./Davish-…-linux-amd64.deb
 ```
 
 - **macOS 12 أو أحدث.** افتح `Davish-…-macos-universal.pkg` للتثبيت في «التطبيقات». قد يمنع macOS تشغيل النسخة غير الموقّعة أول مرة. راجع تفاصيل النظام في [دليل التثبيت بالإنجليزية](README.md#install). عند استخدام Homebrew 7 قد تحتاج إلى قبول مصدر Davish عبر `brew trust daeviz/davish`.
-- **Windows 10 أو أحدث.** شغّل `Davish-…-windows-amd64-setup.exe`. يثبّت المثبّت WebView2 إذا كان مفقودًا. راجع [دليل التثبيت بالإنجليزية](README.md#install) إذا ظهر إشعار SmartScreen.
+- **Windows 10 أو أحدث.** شغّل `Davish-…-windows-amd64-setup.exe`، أو `Davish-…-windows-arm64-setup.exe` على أجهزة ARM (Snapdragon). يثبّت المثبّت WebView2 إذا كان مفقودًا. راجع [دليل التثبيت بالإنجليزية](README.md#install) إذا ظهر إشعار SmartScreen.
 - **Debian وUbuntu والأنظمة المشتقة منهما (amd64).** نزّل ملف `.deb` أولًا. يثبّت `apt` التطبيق مع GTK 3 وWebKitGTK 4.1 ويضيفه إلى قائمة التطبيقات. ثبّت الإصدارات اللاحقة من خلال `apt` أيضًا.
 - **توزيعات Linux الأخرى.** استخدم أرشيف `.tar.gz` مع GTK 3 وWebKitGTK 4.1. يستخدم التطبيق تسريع الرسومات افتراضيًا، ويعطّله مع تعريف NVIDIA المغلق إلى حين اختباره. جرّب `DAVISH_WEBVIEW_GPU=always` لتفعيله أو `DAVISH_WEBVIEW_GPU=never` إذا ظهرت نافذة فارغة أو بدأت تومض. يوضّح سجل `linux webview gpu` داخل `~/.cache/davish/logs` الخيار الذي استُخدم وسببه. راجع [المناقشة #185](https://github.com/2hjaito/davish/issues/185) لتفاصيل اختبار NVIDIA.
+- **من دون تثبيت.** يعمل ملف `.zip` (macOS وWindows) و`.tar.gz` (Linux) من أي مكان تفك ضغطه فيه، حتى من ذاكرة USB. تبقى قائمة الخوادم والإعدادات محفوظة في مجلد المستخدم (`~/.config/davish` أو `~/Library/Application Support/davish` أو `%AppData%\davish`)، لا بجانب التطبيق.
 
 ### متطلبات الخادم
 
 | الميزة | المتطلبات |
 | --- | --- |
 | جميع الميزات | خادم OpenSSH مع نظام SFTP الفرعي |
+| SFTP فقط | نظام SFTP الفرعي دون صدفة (`ForceCommand internal-sftp` يكفي) |
 | الخدمات وسجل النظام | systemd. لقراءة سجل النظام يحتاج المستخدم إلى عضوية مجموعة `adm` أو `systemd-journal` |
 | Docker | أداة `docker` ومستخدم ضمن مجموعة `docker`. يعرض Davish أمر التثبيت عند غياب الأداة |
+| Ollama | أن يسمح SSH بتمرير المنافذ (`AllowTcpForwarding`، مفعّل افتراضيًا) |
 | Cron | أداة `crontab` |
 | Nginx | nginx مع `sites-available` و`sites-enabled`، أو `conf.d` |
 
@@ -144,7 +149,7 @@ sudo apt install ./Davish-…-linux-amd64.deb
 يتطلب المشروع Go 1.27 أو أحدث، وNode.js LTS و[Wails 2.17](https://wails.io). تتطلب فحوص المشروع golangci-lint v2، وتحتاج اختبارات التكامل إلى Docker. يحتاج البناء على Linux إلى `libgtk-3-dev` و`libwebkit2gtk-4.1-dev` وخيار `-tags webkit2_41`.
 
 ```sh
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
 wails doctor
 make frontend-install
 wails dev
@@ -187,6 +192,10 @@ make sshd-down
 ## سجل التغييرات
 
 راجع [سجل التغييرات](CHANGELOG.md) أو [النسخة الإنجليزية](CHANGELOG.en.md).
+
+## ادعم Davish
+
+Davish مجاني ومفتوح المصدر. إن كان مفيدًا لك، يمكنك دعم تطويره عبر [GitHub Sponsors](https://github.com/sponsors/2hjaito)، أو إضافة نجمة للمستودع وإخبار صديق عنه.
 
 ## الترخيص والمساهمة
 

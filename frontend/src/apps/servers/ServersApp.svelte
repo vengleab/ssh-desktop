@@ -28,6 +28,15 @@
     tagNames,
     ungroupedCount,
   } from '../../lib/shell/groups'
+  import {
+    CONNECT_LIMIT,
+    needsYou,
+    type Progress,
+    type Reason,
+    runLimited,
+    skipReason,
+    toConnect,
+  } from './connectAll'
   import MultiRun from './MultiRun.svelte'
   import ServerMap from './ServerMap.svelte'
   import { alertsFor, memPct } from './summary'
@@ -93,6 +102,89 @@
     const weight = (id: string) => alertsFor(notifications.list, id).count
     return [...list].sort((a, b) => weight(b.id) - weight(a.id))
   })
+
+  // Connect all (#282): the servers shown that are down, CONNECT_LIMIT at a
+  // time. Nothing connects on its own; a new host key, a proxy command or a
+  // missing password waits in the summary for the user.
+  const candidates = $derived(toConnect(shown))
+  let run = $state<Progress | null>(null)
+  let stopRun = false
+
+  async function connectAll() {
+    const list = candidates
+    const yours = list.flatMap((x) => {
+      const r = skipReason(x)
+      return r ? [{ id: x.id, reason: r }] : []
+    })
+    const go = list.filter((x) => !skipReason(x))
+    stopRun = false
+    run = {
+      total: go.length,
+      done: 0,
+      connected: 0,
+      failed: 0,
+      yours,
+      running: true,
+      stopped: false,
+    }
+    const unhush = servers.hush(go.map((x) => x.id))
+    try {
+      await runLimited(
+        go,
+        CONNECT_LIMIT,
+        async (x) => {
+          await servers.ensureConnected(x.id)
+          const now = servers.list.find((y) => y.id === x.id)
+          const r = run
+          if (!r) return
+          const ok = now?.state === 'connected'
+          const why = ok ? null : needsYou(now?.error)
+          run = {
+            ...r,
+            done: r.done + 1,
+            connected: r.connected + (ok ? 1 : 0),
+            failed: r.failed + (ok || why ? 0 : 1),
+            yours: why ? [...r.yours, { id: x.id, reason: why }] : r.yours,
+          }
+        },
+        () => stopRun,
+      )
+    } finally {
+      unhush()
+      if (run) {
+        run = { ...run, running: false, stopped: stopRun }
+        report(run)
+      }
+    }
+  }
+
+  // The end of a run is a notification banner, not a bar over the servers:
+  // nothing moves, and it stays under the bell.
+  function report(r: Progress) {
+    const ca = s.connectAll
+    const yours = r.yours.map((y) => `${nameOf(y.id)} (${reasonText(y.reason)})`).join(', ')
+    const body = [
+      r.failed > 0 ? ca.failed(r.failed) : '',
+      r.stopped ? ca.stopped : '',
+      yours ? ca.needYou(yours) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    const trouble = r.failed > 0 || r.yours.length > 0
+    notifications.add({
+      id: 'servers:connect-all',
+      level: trouble ? 'warn' : 'info',
+      title: ca.done(r.connected, r.total),
+      body,
+      serverID: '',
+      at: Date.now(),
+      action: trouble ? { label: ca.showFailed, run: () => chooseFilter('failed') } : undefined,
+    })
+    run = null
+  }
+
+  const nameOf = (id: string) => servers.list.find((x) => x.id === id)?.name ?? id
+  const reasonText = (r: Reason) => s.connectAll.reasons[r]
 
   // Folders keep the sidebar's order, whatever order the servers inside take.
   const folders = $derived(
@@ -162,7 +254,11 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
   const watching = new Map<string, () => void>()
   $effect(() => {
-    const ids = new Set(servers.list.filter((x) => x.state === 'connected').map((x) => x.id))
+    const ids = new Set(
+      servers.list
+        .filter((x) => x.state === 'connected' && x.protocol !== 'sftp' && x.protocol !== 'rdp')
+        .map((x) => x.id),
+    )
     for (const [id, off] of watching)
       if (!ids.has(id)) {
         off()
@@ -191,6 +287,8 @@
               title={s.overview.switch}
               onclick={() => servers.select(srv.id)}>{srv.name}</button
             >
+            {#if srv.protocol === 'sftp'}<span class="proto">{s.overview.sftpOnly}</span>{/if}
+            {#if srv.protocol === 'rdp'}<span class="proto">{s.overview.rdp}</span>{/if}
             {#if srv.tag}<TagChip tag={srv.tag} color={srv.color} />{/if}
             {#if al.count}
               <span class="badge {al.level}" title={al.latest}>
@@ -211,7 +309,14 @@
       <td class="muted" colspan="4">{s.status[srv.state]}</td>
     {/if}
     <td class="acts">
-      {#if srv.state === 'connected'}
+      {#if srv.protocol === 'rdp'}
+        <button
+          class="icon"
+          title={s.overview.openRDP}
+          aria-label={s.overview.openRDP}
+          onclick={() => servers.select(srv.id)}><Icon name="server" size={13} /></button
+        >
+      {:else if srv.state === 'connected' && srv.protocol !== 'sftp'}
         <button
           class="icon"
           title={s.map.open}
@@ -219,14 +324,14 @@
           onclick={() => (mapOf = srv.id)}><Icon name="globe" size={13} /></button
         >
       {/if}
-      {#if linked(srv.state)}
+      {#if srv.protocol !== 'rdp' && linked(srv.state)}
         <button
           class="icon"
           title={s.overview.disconnect}
           aria-label={s.overview.disconnect}
           onclick={() => void servers.disconnect(srv.id)}><Icon name="power" size={13} /></button
         >
-      {:else}
+      {:else if srv.protocol !== 'rdp'}
         <button
           class="icon"
           title={s.overview.connect}
@@ -258,6 +363,8 @@
         <header>
           <span class="dot" style:background={dotColor[srv.state]}></span>
           <span class="name">{srv.name}</span>
+          {#if srv.protocol === 'sftp'}<span class="proto">{s.overview.sftpOnly}</span>{/if}
+          {#if srv.protocol === 'rdp'}<span class="proto">{s.overview.rdp}</span>{/if}
           {#if srv.tag}<TagChip tag={srv.tag} color={srv.color} />{/if}
           {#if al.count}
             <span class="badge {al.level}" title={al.latest}>
@@ -308,22 +415,28 @@
     {/if}
 
     <footer>
-      {#if srv.state === 'connected'}
-        <button class="btn" onclick={() => (mapOf = srv.id)}>
-          <Icon name="globe" size={13} />
-          {s.map.open}
-        </button>
-      {/if}
-      {#if srv.state === 'disconnected'}
-        <button class="btn" onclick={() => void servers.ensureConnected(srv.id)}
-          >{s.overview.connect}</button
+      {#if srv.protocol === 'rdp'}
+        <button class="btn btn-primary" onclick={() => servers.select(srv.id)}
+          >{s.overview.openRDP}</button
         >
-      {:else if srv.state === 'failed'}
-        <button class="btn" onclick={() => void servers.reconnect(srv.id)}>{s.reconnect}</button>
-      {:else if linked(srv.state)}
-        <button class="btn" onclick={() => void servers.disconnect(srv.id)}
-          >{s.overview.disconnect}</button
-        >
+      {:else}
+        {#if srv.state === 'connected' && srv.protocol !== 'sftp'}
+          <button class="btn" onclick={() => (mapOf = srv.id)}>
+            <Icon name="globe" size={13} />
+            {s.map.open}
+          </button>
+        {/if}
+        {#if srv.state === 'disconnected'}
+          <button class="btn" onclick={() => void servers.ensureConnected(srv.id)}
+            >{s.overview.connect}</button
+          >
+        {:else if srv.state === 'failed'}
+          <button class="btn" onclick={() => void servers.reconnect(srv.id)}>{s.reconnect}</button>
+        {:else if linked(srv.state)}
+          <button class="btn" onclick={() => void servers.disconnect(srv.id)}
+            >{s.overview.disconnect}</button
+          >
+        {/if}
       {/if}
       <button
         class="btn"
@@ -334,12 +447,14 @@
         <Icon name="copy" size={13} />
       </button>
       <button class="btn" onclick={() => ui.editServer(srv.id)}>{s.edit}</button>
-      {#if srv.id !== servers.activeId}
-        <button class="btn btn-primary" onclick={() => servers.select(srv.id)}
-          >{s.overview.switch}</button
-        >
-      {:else}
-        <span class="here">{s.overview.here}</span>
+      {#if srv.protocol !== 'rdp'}
+        {#if srv.id !== servers.activeId}
+          <button class="btn btn-primary" onclick={() => servers.select(srv.id)}
+            >{s.overview.switch}</button
+          >
+        {:else}
+          <span class="here">{s.overview.here}</span>
+        {/if}
       {/if}
     </footer>
   </article>
@@ -457,6 +572,15 @@
           </button>
         {/each}
       </div>
+      {#if run?.running}
+        <button class="btn connect-all" onclick={() => (stopRun = true)}
+          >{s.connectAll.stopAt(run.done, run.total)}</button
+        >
+      {:else if candidates.length > 0}
+        <button class="btn connect-all" onclick={() => void connectAll()}
+          >{s.connectAll.button(candidates.length)}</button
+        >
+      {/if}
       <button class="tool" title={s.add} aria-label={s.add} onclick={() => ui.addServer()}>
         <Icon name="plus" size={15} strokeWidth={2.2} />
       </button>
@@ -485,6 +609,10 @@
 </FilterShell>
 
 <style>
+  .connect-all {
+    white-space: nowrap;
+  }
+
   /* FilterShell's list does not scroll by itself; this is what scrolls, above its footer. */
   .content {
     flex: 1;
@@ -726,6 +854,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .proto {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 9px;
+    background: var(--fill-soft);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.02em;
   }
 
   .badge {

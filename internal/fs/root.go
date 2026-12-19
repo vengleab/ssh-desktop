@@ -57,7 +57,23 @@ func within(p string, trees []string) bool {
 func RootRemoveRefused(p string) bool {
 	p = path.Clean(p)
 	return within(p, rootTrees) || slices.Contains(rootKeep, p) || path.Dir(p) == "/home" ||
-		within(p, rootVital)
+		within(p, rootVital) || sshLogin(p)
+}
+
+// sshLogin reports whether p is, or is in, the .ssh folder of root or of a
+// user under /home: authorized_keys and the rest of what logs a person in.
+// Removed as root by mistake, nobody may get back in; the person removes
+// their own as themselves.
+func sshLogin(p string) bool {
+	if within(p, []string{"/root/.ssh"}) {
+		return true
+	}
+	rest, ok := strings.CutPrefix(p, "/home/")
+	if !ok {
+		return false
+	}
+	parts := strings.SplitN(rest, "/", 3)
+	return len(parts) >= 2 && parts[0] != "" && parts[1] == ".ssh"
 }
 
 // RootWriteRefused tells whether Editor refuses to save p as root. The
@@ -137,7 +153,8 @@ func trusted(sc *sftp.Client, p string, refused func(string) bool) error {
 
 // sharedDir tells a folder others may write: writable by everyone, or by
 // a group other than root's, and not sticky. In a sticky folder only an
-// entry's owner may rename it, and the owners are checked.
+// entry's owner may rename it, and the owners are checked. (Saving as
+// root; uploads and copies use sharedFor, which knows the login.)
 func sharedDir(mode, gid uint32) bool {
 	return mode&sISVTX == 0 && (mode&0o002 != 0 || (mode&0o020 != 0 && gid != 0))
 }

@@ -4,16 +4,25 @@ import "davish/internal/fs"
 
 // FilesHome returns the directory the Files app opens first.
 func (a *App) FilesHome(serverID string) (string, error) {
+	if err := a.lock.Check(); err != nil {
+		return "", err
+	}
 	return a.files.Home(a.ctx, serverID)
 }
 
 // FilesList returns the entries of dir sorted by name.
 func (a *App) FilesList(serverID, dir string) ([]fs.Entry, error) {
+	if err := a.lock.Check(); err != nil {
+		return nil, err
+	}
 	return a.files.List(a.ctx, serverID, dir)
 }
 
 // FilesStat describes path without following a final link.
 func (a *App) FilesStat(serverID, path string) (fs.Entry, error) {
+	if err := a.lock.Check(); err != nil {
+		return fs.Entry{}, err
+	}
 	return a.files.Stat(a.ctx, serverID, path)
 }
 
@@ -61,6 +70,9 @@ func (a *App) FilesRename(serverID, from, to string) error {
 // FilesPlanRemove returns the exact command a delete would run, for the
 // confirmation dialog.
 func (a *App) FilesPlanRemove(serverID, path string) (fs.RemovePlan, error) {
+	if err := a.lock.Check(); err != nil {
+		return fs.RemovePlan{}, err
+	}
 	return a.files.PlanRemove(a.ctx, serverID, path)
 }
 
@@ -72,18 +84,63 @@ func (a *App) FilesRemove(serverID, path, command string) error {
 	return a.files.Remove(a.change(), serverID, path, command)
 }
 
-// FilesPlanCompress returns the archive name and the exact command that
-// compressing path as format would run.
-func (a *App) FilesPlanCompress(serverID, path, format string) (fs.CompressPlan, error) {
-	return a.files.PlanCompress(a.ctx, serverID, path, format)
-}
-
-// FilesCompress runs the command from FilesPlanCompress.
-func (a *App) FilesCompress(serverID, path, format, command string) (fs.CompressPlan, error) {
+// FilesPlanCompressMany returns the archive name and the exact command
+// that putting paths, all in one folder, into one archive would run.
+func (a *App) FilesPlanCompressMany(serverID string, paths []string, format string) (fs.CompressPlan, error) {
 	if err := a.lock.Check(); err != nil {
 		return fs.CompressPlan{}, err
 	}
-	return a.files.Compress(a.change(), serverID, path, format, command)
+	return a.files.PlanCompressMany(a.ctx, serverID, paths, format)
+}
+
+// FilesCompressMany runs the command from FilesPlanCompressMany.
+func (a *App) FilesCompressMany(serverID string, paths []string, format, command string) (fs.CompressPlan, error) {
+	if err := a.lock.Check(); err != nil {
+		return fs.CompressPlan{}, err
+	}
+	return a.files.CompressMany(a.change(), serverID, paths, format, command)
+}
+
+// FilesPlanPerm returns the items and the exact command that changing
+// their mode, owner or group as req asks would run.
+func (a *App) FilesPlanPerm(serverID string, req fs.PermRequest) (fs.PermPlan, error) {
+	if err := a.lock.Check(); err != nil {
+		return fs.PermPlan{}, err
+	}
+	return a.files.PlanPerm(a.ctx, serverID, req)
+}
+
+// FilesPerm runs the command from FilesPlanPerm.
+func (a *App) FilesPerm(serverID string, req fs.PermRequest, command string) error {
+	if err := a.lock.Check(); err != nil {
+		return err
+	}
+	return a.files.Perm(a.change(), serverID, req, command)
+}
+
+// FilesAccounts lists the server's users and groups, for a chown.
+func (a *App) FilesAccounts(serverID string) (fs.Accounts, error) {
+	if err := a.lock.Check(); err != nil {
+		return fs.Accounts{}, err
+	}
+	return a.files.Accounts(a.ctx, serverID)
+}
+
+// FilesPlanMove checks that paths can move into dest and lists the names
+// already there.
+func (a *App) FilesPlanMove(serverID string, paths []string, dest string) (fs.MovePlan, error) {
+	if err := a.lock.Check(); err != nil {
+		return fs.MovePlan{}, err
+	}
+	return a.files.PlanMove(a.ctx, serverID, paths, dest)
+}
+
+// FilesMove puts paths into dest, never over an existing name.
+func (a *App) FilesMove(serverID string, paths []string, dest string) error {
+	if err := a.lock.Check(); err != nil {
+		return err
+	}
+	return a.files.Move(a.change(), serverID, paths, dest)
 }
 
 // FilesSave writes a file from the Editor atomically, keeping a backup of
@@ -98,6 +155,9 @@ func (a *App) FilesSave(serverID, path string, data []byte, opts fs.SaveOptions)
 // FilesPlanSaveAsRoot works out the command that saves path as root
 // through sudo, for the confirmation; it saves nothing (ADR 0018).
 func (a *App) FilesPlanSaveAsRoot(serverID, path string, opts fs.SaveOptions) (fs.RootSavePlan, error) {
+	if err := a.lock.Check(); err != nil {
+		return fs.RootSavePlan{}, err
+	}
 	return a.files.PlanSaveAsRoot(a.ctx, serverID, path, opts)
 }
 
@@ -112,6 +172,9 @@ func (a *App) FilesSaveAsRoot(serverID, path string, data []byte, opts fs.SaveOp
 // FilesAccess reports whether the Editor can save over path; when not, it
 // opens the file read-only and offers the sudoedit command.
 func (a *App) FilesAccess(serverID, path string) (fs.Access, error) {
+	if err := a.lock.Check(); err != nil {
+		return fs.Access{}, err
+	}
 	return a.files.Access(a.ctx, serverID, path)
 }
 

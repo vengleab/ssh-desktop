@@ -38,21 +38,29 @@
   import PopupMenu from '../../lib/ui/PopupMenu.svelte'
   import { getWindowContext } from '../../lib/wm/context'
   import TitleBar from '../../lib/wm/TitleBar.svelte'
-  import { STAT_IDS, type StatId } from '../../lib/shell/statIds'
+  import { type MascotStat, MASCOT_STATS, MASCOTS, mascotSrc } from '../../lib/mascot/mood'
+  import { moveItem } from '../../lib/shell/dockItems'
+  import { type StatId } from '../../lib/shell/statIds'
   import { relaunch } from '../../lib/api/update'
-  import { hasRuntime } from '../../lib/api/runtime'
+  import { hasRuntime, openURL } from '../../lib/api/runtime'
   import { sudoForget } from '../../lib/api/sudo'
   import { servers } from '../../lib/stores/servers.svelte'
   import { NAMED_PRESETS, type NamedPreset } from '../../lib/perf'
   import { isLinux } from '../../lib/shell/platform'
   import { perfCheck } from '../../lib/shell/perfCheck.svelte'
+  import { syncDot } from '../../lib/stores/syncDot.svelte'
   import { ui } from '../../lib/stores/ui.svelte'
   import { updates } from '../../lib/stores/updates.svelte'
   import { swatch } from '../terminal/schemes'
+  import KeyboardPane from './KeyboardPane.svelte'
   import PaneIcon from './PaneIcon.svelte'
+  import SavedLogins from './SavedLogins.svelte'
   import { type Pane, PANES, paneLabel, searchPanes } from './panes'
   import ThemePreview from './ThemePreview.svelte'
   import type { AppProps } from '../types'
+
+  // GitHub Sponsors, from .github/FUNDING.yml; opened in the system browser.
+  const SPONSOR_URL = 'https://github.com/sponsors/2hjaito'
 
   // The pane's name stands in for the window title, so win is not read.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -140,6 +148,84 @@
   const fonts = Object.keys(MONO_FAMILIES) as MonoFont[]
   const dockSizes = Object.keys(DOCK_SIZES) as DockSize[]
 
+  // The menu bar list: drag a row by its handle. The row follows the
+  // pointer and the ones it passes slide aside (transforms only, the order
+  // is saved on release), or focus the handle and press the arrow keys.
+  interface Drag {
+    id: StatId
+    from: number
+    to: number
+    /** Where the dragged row is, relative to where it sits in the list. */
+    dy: number
+    /** One row's height, with its divider: what the others slide by. */
+    h: number
+    startY: number
+    settling: boolean
+  }
+  let drag = $state<Drag | null>(null)
+  const order = $derived(settings.menubarOrder)
+
+  function dragStart(e: PointerEvent, id: StatId) {
+    if (e.button !== 0 || drag) return
+    const grip = e.currentTarget
+    const row = grip instanceof HTMLElement ? grip.closest('[data-stat]') : null
+    if (!(grip instanceof HTMLElement) || !(row instanceof HTMLElement)) return
+    grip.setPointerCapture(e.pointerId)
+    const from = order.indexOf(id)
+    drag = {
+      id,
+      from,
+      to: from,
+      dy: 0,
+      h: row.offsetHeight + 1,
+      startY: e.clientY,
+      settling: false,
+    }
+  }
+
+  function dragMove(e: PointerEvent) {
+    if (!drag || drag.settling) return
+    const last = order.length - 1
+    const dy = Math.min(
+      Math.max(e.clientY - drag.startY, -drag.from * drag.h),
+      (last - drag.from) * drag.h,
+    )
+    const to = Math.min(Math.max(Math.round(drag.from + dy / drag.h), 0), last)
+    drag = { ...drag, dy, to }
+  }
+
+  function dragEnd(save: boolean) {
+    const d = drag
+    if (!d || d.settling) return
+    const to = save ? d.to : d.from
+    // The row glides into its slot, then the order is saved.
+    drag = { ...d, dy: (to - d.from) * d.h, settling: true }
+    setTimeout(() => {
+      if (to !== d.from) settings.set('menubarOrder', moveItem(order, d.from, to))
+      drag = null
+    }, 150)
+  }
+
+  /** How far a row is drawn from where it sits: the dragged one follows the pointer, the ones it passes move a row. */
+  function shift(id: StatId, i: number): number {
+    if (!drag) return 0
+    if (id === drag.id) return drag.dy
+    if (drag.from < drag.to && i > drag.from && i <= drag.to) return -drag.h
+    if (drag.from > drag.to && i >= drag.to && i < drag.from) return drag.h
+    return 0
+  }
+
+  function nudge(e: KeyboardEvent, id: StatId) {
+    const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+    if (!d) return
+    e.preventDefault()
+    const from = order.indexOf(id)
+    const to = from + d
+    if (to >= 0 && to < order.length) settings.set('menubarOrder', moveItem(order, from, to))
+  }
+
+  const hasMascot = (id: StatId): id is MascotStat => MASCOT_STATS.some((s) => s === id)
+
   function toggleStat(id: StatId, on: boolean) {
     const now = settings.menubarStats
     settings.set(
@@ -152,6 +238,54 @@
   // The account picture: a file from this computer, cropped square and
   // shrunk (as a shortcut icon), kept only in settings.json.
   let avatarMsg = $state('')
+  // The davish.app card (sync beta), once the switch above it is on. Before
+  // that nothing is asked: no keychain, no network, and the card's code is
+  // never loaded.
+  async function loadSyncCard() {
+    if (!settings.syncBeta) return null
+    const sync = await import('../../lib/api/sync')
+    // The pane can be restored while the app is still starting; a failed
+    // first ask is retried instead of hiding the card for good.
+    let status = null
+    for (let i = 0; i < 4 && !status; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 400 * i))
+      status = await sync.syncStatus().catch((e: unknown) => {
+        console.warn('sync status', e)
+        return null
+      })
+    }
+    if (!status || status.state === 'off') return null
+    try {
+      const m = await import('./SyncAccount.svelte')
+      return { Card: m.default, status }
+    } catch (e) {
+      console.warn('sync card', e)
+      return null
+    }
+  }
+  const syncCard = $derived(pane === 'account' && settings.syncBeta ? loadSyncCard() : null)
+
+  // The switch for the account features shows only where the build and the
+  // run offer them; asking reads the environment, not the keychain.
+  let accountsOffered = $state(false)
+  $effect(() => {
+    if (pane !== 'account') return
+    void import('../../lib/api/sync').then(async (s) => {
+      accountsOffered = await s.syncAvailable().catch(() => false)
+    })
+  })
+
+  async function setAccountFeatures(on: boolean) {
+    settings.set('syncBeta', on)
+    const s = await import('../../lib/api/sync')
+    if (on) {
+      await s.syncStart().catch(() => {})
+      return
+    }
+    await s.syncStop().catch(() => {})
+    syncDot.state = ''
+  }
+
   let editingName = $state(false)
   // The picture's menu (Choose…, Remove), under the picture like macOS.
   let avatarMenu = $state<{ x: number; y: number } | null>(null)
@@ -457,6 +591,8 @@
             </div>
           </div>
         </div>
+      {:else if pane === 'keyboard'}
+        <KeyboardPane />
       {:else if pane === 'account'}
         <div class="profile">
           <button
@@ -533,6 +669,27 @@
           />
         {/if}
         <p class="intro">{t.settings.profileHint}</p>
+        {#if accountsOffered}
+          <h3 class="titled">{t.sync.title} <span class="badge">{t.sync.beta}</span></h3>
+          <div class="card">
+            {@render toggle(
+              t.settings.accountFeatures,
+              t.settings.accountFeaturesHint,
+              settings.syncBeta,
+              (on) => void setAccountFeatures(on),
+            )}
+          </div>
+        {/if}
+        {#await syncCard then card}
+          {#if card}
+            {@const Card = card.Card}
+            <div class="sync-card">
+              <div>
+                <Card initial={card.status} />
+              </div>
+            </div>
+          {/if}
+        {/await}
 
         <h3>{t.settings.lock}</h3>
         <div class="card">
@@ -648,6 +805,15 @@
           <small>{t.settings.version(__APP_VERSION__)}</small>
           <p>{t.help.aboutBody}</p>
           <small>{t.settings.license}</small>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            {@render head(t.settings.support, t.settings.supportHint)}
+            <button class="btn" onclick={() => openURL(SPONSOR_URL)}
+              >{t.settings.supportButton}</button
+            >
+          </div>
         </div>
 
         <h3>{t.settings.updates}</h3>
@@ -798,6 +964,24 @@
               {/each}
             </div>
           </div>
+          {#if settings.monoFont === 'system'}
+            <label class="row">
+              {@render head(t.settings.systemFont, t.settings.systemFontHint)}
+              <input
+                class="input fontname"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                maxlength="60"
+                placeholder={t.settings.systemFontPlaceholder}
+                value={settings.systemMonoFont}
+                onchange={(e) => {
+                  settings.set('systemMonoFont', cleanFontName(e.currentTarget.value))
+                  e.currentTarget.value = settings.systemMonoFont
+                }}
+              />
+            </label>
+          {/if}
         </div>
       {:else if pane === 'performance'}
         <div class="card">
@@ -903,15 +1087,71 @@
         </div>
       {:else if pane === 'menubar'}
         <p class="intro">{t.settings.menubarStatsHint}</p>
+        <p class="intro">{t.settings.mascotHint}</p>
         <h3>{t.settings.menubarStats}</h3>
-        <div class="card">
-          {#each STAT_IDS as id (id)}
-            {@render toggle(
-              t.menubar.stats.names[id],
-              '',
-              settings.menubarStats.includes(id),
-              (on) => toggleStat(id, on),
-            )}
+        <div class="card readings">
+          {#each order as id, i (id)}
+            <div
+              class="reading"
+              class:dragging={drag?.id === id}
+              class:settling={drag?.settling}
+              data-stat={id}
+              style:transform={drag ? `translateY(${shift(id, i)}px)` : undefined}
+            >
+              <button
+                class="grip"
+                aria-label={t.settings.reorder}
+                title={t.settings.reorder}
+                onpointerdown={(e) => dragStart(e, id)}
+                onpointermove={dragMove}
+                onpointerup={() => dragEnd(true)}
+                onpointercancel={() => dragEnd(false)}
+                onkeydown={(e) => nudge(e, id)}
+              >
+                <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true">
+                  {#each [2, 7, 12] as y (y)}
+                    <circle cx="2.5" cy={y} r="1.3" />
+                    <circle cx="7.5" cy={y} r="1.3" />
+                  {/each}
+                </svg>
+              </button>
+              <span class="name">{t.menubar.stats.names[id]}</span>
+              {#if hasMascot(id)}
+                {@const choice = settings.menubarMascots[id]}
+                <div class="mascot-pick" role="radiogroup" aria-label={t.menubar.stats.names[id]}>
+                  <button
+                    class="mascot-mini"
+                    role="radio"
+                    aria-checked={choice === 'off'}
+                    aria-label={t.settings.mascotOff}
+                    title={t.settings.mascotOff}
+                    onclick={() => settings.setMascot(id, 'off')}
+                  >
+                    <span class="mascot-ring"></span>
+                  </button>
+                  {#each MASCOTS as m (m)}
+                    <button
+                      class="mascot-mini"
+                      role="radio"
+                      aria-checked={choice === m}
+                      aria-label={t.settings.mascotNames[m]}
+                      title={t.settings.mascotNames[m]}
+                      onclick={() => settings.setMascot(id, m)}
+                    >
+                      <img src={mascotSrc(m, 'normal')} alt="" draggable="false" />
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+              <input
+                type="checkbox"
+                class="switch"
+                role="switch"
+                aria-label={t.menubar.stats.names[id]}
+                checked={settings.menubarStats.includes(id)}
+                onchange={(e) => toggleStat(id, e.currentTarget.checked)}
+              />
+            </div>
           {/each}
         </div>
       {:else if pane === 'dock'}
@@ -1033,6 +1273,12 @@
           )}
           {@render toggle(t.settings.abbrev, t.settings.abbrevHint, settings.terminalAbbrev, (on) =>
             settings.set('terminalAbbrev', on),
+          )}
+          {@render toggle(
+            t.settings.rightClickActs,
+            t.settings.rightClickActsHint,
+            settings.terminalRightClickActs,
+            (on) => settings.set('terminalRightClickActs', on),
           )}
           {@render toggle(t.settings.gpu, t.settings.gpuHint, settings.terminalGpu, (on) =>
             settings.set('terminalGpu', on),
@@ -1192,6 +1438,16 @@
             </div>
           {/if}
         </div>
+
+        <div class="card">
+          {@render toggle(
+            t.settings.gitAvatars,
+            t.settings.gitAvatarsHint,
+            settings.gitAvatars,
+            (on) => settings.set('gitAvatars', on),
+          )}
+        </div>
+        <SavedLogins />
       {/if}
     </div>
   </div>
@@ -1391,6 +1647,46 @@
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--fg-muted);
+  }
+  /* The account card slides down under its switch, its row growing from
+     nothing to its own height; in CSS so it costs no script, and --dur-slow
+     is 0 with reduced motion. */
+  .sync-card {
+    display: grid;
+    flex-shrink: 0;
+    animation: sync-slide var(--dur-slow) var(--ease-out);
+  }
+  /* The pane's spacing between the card's parts; hidden overflow so the row
+     can be shorter than what it holds while it grows. */
+  .sync-card > div {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  @keyframes sync-slide {
+    from {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+    to {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+  }
+  /* The davish.app heading: its name and a Beta badge, as the card drew it. */
+  h3.titled {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .badge {
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: var(--text-xxs);
   }
 
   /* The account pane opens with the picture, as in System Settings. */
@@ -1730,6 +2026,109 @@
     min-width: 36px;
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+
+  .reading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 5px 0;
+  }
+
+  .reading + .reading {
+    border-top: 1px solid var(--divider-soft);
+  }
+
+  /* Rows slide aside while one is dragged; the dragged one has no delay,
+     it is held by the pointer. */
+  .readings .reading {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+
+  .readings .reading.dragging {
+    position: relative;
+    z-index: 2;
+    transition: none;
+    border-radius: 8px;
+    background: var(--fill-soft);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  }
+
+  .readings .reading.dragging.settling {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+
+  .readings .reading.dragging :global(*) {
+    cursor: grabbing;
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .grip {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fg-muted);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .grip:hover {
+    background: var(--fill-soft-hover, var(--fill-track));
+  }
+
+  .grip:active {
+    cursor: grabbing;
+  }
+
+  .grip circle {
+    fill: currentColor;
+  }
+
+  .mascot-pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: flex-end;
+  }
+
+  .mascot-mini {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 9px;
+    background: var(--fill-soft);
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+
+  .mascot-mini[aria-checked='true'] {
+    border-color: var(--accent);
+  }
+
+  .mascot-mini img {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* The ring, drawn in CSS: the reading's own gauge. */
+  .mascot-ring {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2.5px solid var(--ok);
+    border-bottom-color: var(--fill-track);
   }
 
   .swatches {

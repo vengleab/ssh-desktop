@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dialog from '../../lib/ui/Dialog.svelte'
   import type { Terminal } from '@xterm/xterm'
   import { untrack } from 'svelte'
 
@@ -15,9 +16,12 @@
     termWrite,
   } from '../../lib/api/terminal'
   import { t } from '../../lib/i18n'
+  import { bindings, titled } from '../../lib/keys/bindings.svelte'
+  import { useCommands } from '../../lib/keys/handlers.svelte'
   import { useAppMenu } from '../../lib/shell/menus.svelte'
   import { snippets } from '../../lib/stores/snippets.svelte'
   import { deploys, DEPLOY_OSC, parseMark } from '../../lib/stores/deploys.svelte'
+  import { notifications } from '../../lib/stores/notifications.svelte'
   import { servers } from '../../lib/stores/servers.svelte'
   import { settings } from '../../lib/stores/settings.svelte'
   import Icon from '../../lib/ui/Icon.svelte'
@@ -36,6 +40,7 @@
   import DeployProgress from './DeployProgress.svelte'
   import { MockShell } from './mockShell'
   import { schemeFor } from './schemes'
+  import { mayType, multiline as isMultiline } from './typeInput'
   import XTerm from './XTerm.svelte'
 
   let { win }: AppProps = $props()
@@ -57,6 +62,8 @@
     deploy?: string
     /** startInput was confirmed in a dialog: press Enter after it. */
     startRun?: boolean
+    /** startInput is the user's own text, typed as written (TerminalRequest.own). */
+    startOwn?: boolean
     /** The shell says its folder by OSC 7, so titles need not be read for it. */
     osc7?: boolean
     /** Title the remote shell sets (bash sets "user@host: cwd" for xterm). */
@@ -79,6 +86,7 @@
     startInput: req?.input,
     deploy: req?.deploy,
     startRun: req?.run,
+    startOwn: req?.own,
   })
   // A window opened to show a folder starts there instead of at home.
   const asked = untrack(() => terminalRequests.take(win.serverID))
@@ -282,14 +290,29 @@
   // when the shell has finished drawing its prompt.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
   const quiet = new Map<number, ReturnType<typeof setTimeout>>()
+  /** A line with a control character is not typed: say so, since the tab would just open empty. */
+  function refuseInput() {
+    notifications.add({
+      id: 'terminal-input-refused',
+      level: 'warn',
+      title: t.terminal.inputRefused,
+      body: '',
+      serverID: win.serverID,
+      at: Date.now(),
+    })
+  }
+
   function typeWhenQuiet(tab: Tab, ms: number) {
     clearTimeout(quiet.get(tab.id))
     quiet.set(
       tab.id,
       setTimeout(() => {
         quiet.delete(tab.id)
-        if (tab.startInput) send(tab, tab.startInput + (tab.startRun ? '\r' : ''))
+        const input = tab.startInput
         tab.startInput = undefined
+        if (!input) return
+        if (mayType(input, tab.startOwn)) send(tab, input + (tab.startRun ? '\r' : ''))
+        else refuseInput()
       }, ms),
     )
   }
@@ -398,9 +421,20 @@
     views[activeId]?.focus()
   }
 
+  // A command with a line break is shown before it is typed: a shell without
+  // bracketed paste runs each line as soon as it reads the break, so "typed,
+  // not run" holds for one line only. A saved command can arrive by sync.
+  let multiline = $state.raw<{ text: string; type: () => void } | null>(null)
+
+  function typeChecked(text: string, type: () => void) {
+    if (isMultiline(text)) multiline = { text, type }
+    else type()
+  }
+
   function insert(text: string) {
     palette = null
-    views[activeId]?.type(text)
+    const view = views[activeId]
+    typeChecked(text, () => view?.type(text))
   }
 
   /** Types found in place of word, the short name before the cursor; not run. */
@@ -409,7 +443,7 @@
     const view = views[activeId]
     view?.erase([...word].length)
     if (varsIn(found.command).length > 0) palette = { mode: 'pick', selection: '', fill: found }
-    else view?.type(found.command)
+    else typeChecked(found.command, () => view?.type(found.command))
   }
 
   /** ";dv-log" + Tab with the list closed (Esc): the saved command, typed, not run. */
@@ -495,12 +529,34 @@
   let addMenu = $state<{ x: number; y: number } | null>(null)
   let addButton = $state<HTMLButtonElement>()
 
+  // New tab opens one on the window's server, the first choice under "+",
+  // and Close tab closes the active one (the last closes the window, as its
+  // × would). Inside the shell only Terminal commands take keys
+  // (lib/keys/dispatch.ts), so these still work there.
   useAppMenu(() => [
-    { label: t.terminal.newLocalTab, run: () => newTab(undefined, true) },
+    {
+      label: t.terminal.newServerTab(server?.name ?? win.serverID),
+      command: 'terminal.newTab',
+      run: () => newTab(),
+    },
+    {
+      label: t.terminal.newLocalTab,
+      command: 'terminal.newLocalTab',
+      run: () => newTab(undefined, true),
+    },
+    { label: t.terminal.closeTab, command: 'terminal.closeTab', run: () => closeTab(activeId) },
     null,
-    { label: t.snippets.pickMenu, combo: 'shift+P', run: pick },
-    { label: t.snippets.keepMenu, combo: 'shift+K', run: () => keep() },
+    { label: t.snippets.pickMenu, command: 'terminal.insertSnippet', run: pick },
+    { label: t.snippets.keepMenu, command: 'terminal.saveSnippet', run: () => keep() },
   ])
+
+  // No key by default; as the folder button beside the tabs, while it is enabled.
+  useCommands({
+    'terminal.openInFiles': {
+      run: () => void openInFiles(),
+      when: () => online && !activeTab?.local,
+    },
+  })
 </script>
 
 <TitleBar>
@@ -519,7 +575,12 @@
             {label(tab, share)}
           </button>
           {#if tabs.length > 1}
-            <button class="close" aria-label={t.terminal.closeTab} onclick={() => closeTab(tab.id)}>
+            <button
+              class="close"
+              aria-label={t.terminal.closeTab}
+              title={titled(t.terminal.closeTab, 'terminal.closeTab')}
+              onclick={() => closeTab(tab.id)}
+            >
               <Icon name="close" size={10} strokeWidth={2.5} />
             </button>
           {/if}
@@ -529,6 +590,7 @@
     <button
       class="add"
       aria-label={t.terminal.newTab}
+      title={titled(t.terminal.newTab, 'terminal.newTab')}
       aria-haspopup="menu"
       bind:this={addButton}
       onclick={(e) => {
@@ -553,7 +615,7 @@
     <button
       class="add"
       aria-label={t.terminal.openInFiles}
-      title={t.terminal.openInFiles}
+      title={titled(t.terminal.openInFiles, 'terminal.openInFiles')}
       disabled={!online || activeTab?.local}
       onclick={() => void openInFiles()}
     >
@@ -569,8 +631,16 @@
     label={t.terminal.newTab}
     anchor={addButton}
     actions={[
-      { label: t.terminal.newServerTab(server?.name ?? win.serverID), run: () => newTab() },
-      { label: t.terminal.newLocalTab, run: () => newTab(undefined, true) },
+      {
+        label: t.terminal.newServerTab(server?.name ?? win.serverID),
+        keys: bindings.label('terminal.newTab'),
+        run: () => newTab(),
+      },
+      {
+        label: t.terminal.newLocalTab,
+        keys: bindings.label('terminal.newLocalTab'),
+        run: () => newTab(undefined, true),
+      },
     ]}
     onclose={() => (addMenu = null)}
   />
@@ -629,6 +699,28 @@
       {/each}
       <li class="foot" role="presentation">{t.snippets.suggestHint}</li>
     </ul>
+  {/if}
+  {#if multiline}
+    {@const m = multiline}
+    <Dialog open title={t.snippets.multilineTitle} onclose={() => (multiline = null)}>
+      <p class="ml-body">{t.snippets.multilineBody}</p>
+      <pre class="ml-text">{m.text}</pre>
+      {#snippet footer()}
+        <!-- Cancelling is the safe choice, so it has the focus. -->
+        <!-- svelte-ignore a11y_autofocus -->
+        <button type="button" class="btn" autofocus onclick={() => (multiline = null)}
+          >{t.common.cancel}</button
+        >
+        <button
+          type="button"
+          class="btn btn-primary"
+          onclick={() => {
+            multiline = null
+            m.type()
+          }}>{t.snippets.multilineInsert}</button
+        >
+      {/snippet}
+    </Dialog>
   {/if}
   {#if palette}
     {#await import('./SnippetPalette.svelte') then m}
@@ -851,5 +943,23 @@
 
   .lost button:hover {
     filter: brightness(1.08);
+  }
+
+  .ml-body {
+    margin: 0 0 8px;
+    font-size: var(--text-sm);
+  }
+
+  .ml-text {
+    margin: 0;
+    max-height: 240px;
+    overflow: auto;
+    padding: 8px 10px;
+    border-radius: var(--control-radius);
+    background: var(--content-bg);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 </style>

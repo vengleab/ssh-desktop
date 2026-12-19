@@ -41,7 +41,7 @@ jobs:
 
       - name: Install tools
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
           go install golang.org/x/vuln/cmd/govulncheck@latest
 
       - name: Install frontend deps
@@ -88,6 +88,11 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then wails build -tags webkit2_41; \
           elif [ "$RUNNER_OS" = "macOS" ]; then wails build -platform darwin/universal; \
           else wails build; fi
+
+      # Releases ship a Windows ARM64 build too (#294); it must keep building.
+      - name: Build app (Windows ARM64)
+        if: runner.os == 'Windows'
+        run: wails build -platform windows/arm64 -o Davish-arm64.exe
 
       # The Linux artifact is the release tarball (scripts/package-linux.sh), so
       # its packaging runs on every CI run and the desktop entry script can be

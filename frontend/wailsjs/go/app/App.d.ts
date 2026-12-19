@@ -11,20 +11,28 @@ import {diag} from '../models';
 import {disk} from '../models';
 import {fs} from '../models';
 import {docker} from '../models';
+import {appimport} from '../models';
 import {fleet} from '../models';
 import {git} from '../models';
+import {conn} from '../models';
+import {portable} from '../models';
+import {keybindings} from '../models';
 import {sshkeys} from '../models';
+import {container} from '../models';
 import {lock} from '../models';
 import {logs} from '../models';
 import {sysmon} from '../models';
 import {nginx} from '../models';
+import {ollama} from '../models';
 import {packages} from '../models';
+import {puttyimport} from '../models';
 import {sshconfig} from '../models';
+import {store} from '../models';
 import {security} from '../models';
-import {conn} from '../models';
-import {container} from '../models';
 import {svc} from '../models';
 import {shortcut} from '../models';
+import {engine} from '../models';
+import {sync} from '../models';
 import {transfer} from '../models';
 import {update} from '../models';
 
@@ -54,6 +62,8 @@ export function ConfirmServerProxy(arg1:string,arg2:string):Promise<void>;
 
 export function Connect(arg1:string):Promise<void>;
 
+export function Credentials():Promise<Array<app.CredentialView>>;
+
 export function CronApply(arg1:string,arg2:cron.Change,arg3:cron.Plan):Promise<void>;
 
 export function CronList(arg1:string):Promise<cron.Table>;
@@ -76,6 +86,16 @@ export function DatabaseDump(arg1:string,arg2:string,arg3:string):Promise<string
 
 export function DatabaseDumps(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
 
+export function DatabaseExport(arg1:string,arg2:database.ExportRequest,arg3:string):Promise<database.ExportResult>;
+
+export function DatabaseExportCancel():Promise<void>;
+
+export function DatabaseExportPreview(arg1:string):Promise<database.ExportPreview>;
+
+export function DatabaseExportReveal(arg1:string):Promise<void>;
+
+export function DatabaseExportServer(arg1:string,arg2:database.ExportRequest,arg3:string):Promise<database.ExportResult>;
+
 export function DatabaseFind(arg1:string):Promise<database.Found>;
 
 export function DatabaseList(arg1:string):Promise<Array<database.Engine>>;
@@ -88,6 +108,10 @@ export function DatabaseRestore(arg1:string,arg2:string,arg3:string,arg4:string,
 
 export function DatabaseRestoreCommand(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
 
+export function DatabaseRestorePlan(arg1:string,arg2:string,arg3:string,arg4:string):Promise<database.RestorePlan>;
+
+export function DatabaseRows(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:number,arg7:database.SQLiteQuery):Promise<database.SQLiteRows>;
+
 export function DatabaseSQLite(arg1:string,arg2:string):Promise<database.SQLiteInfo>;
 
 export function DatabaseSQLiteBackup(arg1:string,arg2:string):Promise<string>;
@@ -95,6 +119,10 @@ export function DatabaseSQLiteBackup(arg1:string,arg2:string):Promise<string>;
 export function DatabaseSQLiteRestoreLine(arg1:string,arg2:string):Promise<string>;
 
 export function DatabaseSQLiteRows(arg1:string,arg2:string,arg3:string,arg4:number,arg5:database.SQLiteQuery):Promise<database.SQLiteRows>;
+
+export function DatabaseTables(arg1:string,arg2:string,arg3:string):Promise<Array<database.Table>>;
+
+export function DeleteCredential(arg1:string):Promise<void>;
 
 export function DeleteServer(arg1:string):Promise<void>;
 
@@ -134,7 +162,7 @@ export function DiskUsage(arg1:string,arg2:string,arg3:string):Promise<disk.Usag
 
 export function DockerAct(arg1:string,arg2:string,arg3:string):Promise<void>;
 
-export function DockerComposeCommand(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
+export function DockerComposeCommand(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
 
 export function DockerCreate(arg1:string,arg2:string,arg3:string):Promise<void>;
 
@@ -152,17 +180,17 @@ export function DockerList(arg1:string):Promise<Array<docker.Container>>;
 
 export function DockerLogs(arg1:string,arg2:string):Promise<docker.Logs>;
 
-export function DockerPlan(arg1:string,arg2:string):Promise<docker.Plan>;
+export function DockerPlan(arg1:string,arg2:string,arg3:string):Promise<docker.Plan>;
 
-export function DockerPlanImage(arg1:string):Promise<docker.ImagePlan>;
+export function DockerPlanImage(arg1:string,arg2:string):Promise<docker.ImagePlan>;
 
-export function DockerPlanRun(arg1:docker.RunSpec):Promise<docker.RunPlan>;
+export function DockerPlanRun(arg1:string,arg2:docker.RunSpec):Promise<docker.RunPlan>;
 
 export function DockerPlanStack(arg1:string,arg2:string):Promise<docker.StackPlan>;
 
-export function DockerPlanVolume(arg1:string):Promise<docker.VolumePlan>;
+export function DockerPlanVolume(arg1:string,arg2:string):Promise<docker.VolumePlan>;
 
-export function DockerPullCommand(arg1:string):Promise<string>;
+export function DockerPullCommand(arg1:string,arg2:string):Promise<string>;
 
 export function DockerRemoveImage(arg1:string,arg2:string,arg3:string):Promise<void>;
 
@@ -170,17 +198,27 @@ export function DockerRemoveVolume(arg1:string,arg2:string,arg3:string):Promise<
 
 export function DockerRunCommand(arg1:string,arg2:string):Promise<docker.RunPlan>;
 
+export function DockerRuntimes(arg1:string):Promise<docker.Runtimes>;
+
 export function DockerStackIcon(arg1:string,arg2:string):Promise<docker.StackIcon>;
 
 export function DockerStats(arg1:string):Promise<Array<docker.Stats>>;
 
+export function DockerUseRuntime(arg1:string,arg2:string):Promise<void>;
+
 export function DockerVolumes(arg1:string):Promise<Array<docker.Volume>>;
+
+export function ExportEncrypted(arg1:string,arg2:string):Promise<string>;
+
+export function ExportFileName():Promise<string>;
 
 export function FilesAccess(arg1:string,arg2:string):Promise<fs.Access>;
 
+export function FilesAccounts(arg1:string):Promise<fs.Accounts>;
+
 export function FilesCancelSearch(arg1:string):Promise<void>;
 
-export function FilesCompress(arg1:string,arg2:string,arg3:string,arg4:string):Promise<fs.CompressPlan>;
+export function FilesCompressMany(arg1:string,arg2:Array<string>,arg3:string,arg4:string):Promise<fs.CompressPlan>;
 
 export function FilesCreate(arg1:string,arg2:string):Promise<void>;
 
@@ -192,9 +230,17 @@ export function FilesListAsRoot(arg1:string,arg2:string):Promise<Array<fs.Entry>
 
 export function FilesMkdir(arg1:string,arg2:string):Promise<void>;
 
-export function FilesPlanCompress(arg1:string,arg2:string,arg3:string):Promise<fs.CompressPlan>;
+export function FilesMove(arg1:string,arg2:Array<string>,arg3:string):Promise<void>;
+
+export function FilesPerm(arg1:string,arg2:fs.PermRequest,arg3:string):Promise<void>;
+
+export function FilesPlanCompressMany(arg1:string,arg2:Array<string>,arg3:string):Promise<fs.CompressPlan>;
 
 export function FilesPlanListAsRoot(arg1:string):Promise<fs.RootReadPlan>;
+
+export function FilesPlanMove(arg1:string,arg2:Array<string>,arg3:string):Promise<fs.MovePlan>;
+
+export function FilesPlanPerm(arg1:string,arg2:fs.PermRequest):Promise<fs.PermPlan>;
 
 export function FilesPlanReadAsRoot(arg1:string):Promise<fs.RootReadPlan>;
 
@@ -220,6 +266,12 @@ export function FilesStat(arg1:string,arg2:string):Promise<fs.Entry>;
 
 export function FilesWrite(arg1:string,arg2:string,arg3:Array<number>):Promise<fs.Entry>;
 
+export function FinalShellDir():Promise<string>;
+
+export function FinalShellPickFolder(arg1:string):Promise<string>;
+
+export function FinalShellSessions(arg1:string):Promise<appimport.Listing>;
+
 export function FleetCheck(arg1:string,arg2:number):Promise<fleet.Check>;
 
 export function FleetPlanUpdate(arg1:Array<string>):Promise<fleet.Update>;
@@ -227,6 +279,16 @@ export function FleetPlanUpdate(arg1:Array<string>):Promise<fleet.Update>;
 export function FleetStart(arg1:Array<fleet.Item>,arg2:number,arg3:number):Promise<app.FleetRun>;
 
 export function FleetStop(arg1:string):Promise<void>;
+
+export function GitActionsAddKey(arg1:string,arg2:string):Promise<void>;
+
+export function GitActionsKeys(arg1:string,arg2:string):Promise<Array<string>>;
+
+export function GitActionsPlan(arg1:string,arg2:string,arg3:string,arg4:Array<git.Step>):Promise<git.ActionsPlan>;
+
+export function GitActionsRemoveKeys(arg1:string,arg2:string,arg3:Array<string>):Promise<void>;
+
+export function GitActionsWriteWorkflow(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
 
 export function GitBranches(arg1:string,arg2:string):Promise<Array<git.Branch>>;
 
@@ -258,9 +320,31 @@ export function GitRun(arg1:string,arg2:string,arg3:string,arg4:string,arg5:stri
 
 export function GitStatus(arg1:string,arg2:string):Promise<git.Status>;
 
+export function HostKeyChange(arg1:string):Promise<conn.HostKeyChange>;
+
 export function ImportAnsibleHosts(arg1:string,arg2:Array<string>):Promise<Array<app.ServerView>>;
 
+export function ImportApply(arg1:string,arg2:string,arg3:string,arg4:string):Promise<portable.Plan>;
+
+export function ImportFinalShellSessions(arg1:string,arg2:Array<string>):Promise<Array<app.ServerView>>;
+
+export function ImportPickFile(arg1:string):Promise<string>;
+
+export function ImportPreview(arg1:string,arg2:string,arg3:string):Promise<portable.Plan>;
+
+export function ImportPuttySessions(arg1:Array<string>):Promise<Array<app.ServerView>>;
+
 export function ImportSSHHosts(arg1:Array<string>):Promise<Array<app.ServerView>>;
+
+export function ImportTabbyProfiles(arg1:string,arg2:Array<string>):Promise<Array<app.ServerView>>;
+
+export function ImportVoltiusConnections(arg1:string,arg2:Array<string>,arg3:boolean):Promise<Array<app.ServerView>>;
+
+export function KeybindingsLoad():Promise<keybindings.File>;
+
+export function KeybindingsReveal():Promise<void>;
+
+export function KeybindingsSave(arg1:string):Promise<void>;
 
 export function KeysAdd(arg1:string,arg2:string,arg3:string):Promise<void>;
 
@@ -285,6 +369,8 @@ export function KeysPlanRemove(arg1:string,arg2:string):Promise<sshkeys.KeyPlan>
 export function KeysRemove(arg1:string,arg2:sshkeys.KeyPlan):Promise<void>;
 
 export function KeysServer(arg1:string):Promise<Array<sshkeys.ServerKey>>;
+
+export function LaunchRDP(arg1:string):Promise<void>;
 
 export function ListContainers(arg1:string):Promise<Array<container.Info>>;
 
@@ -312,6 +398,10 @@ export function LogsStartAsRoot(arg1:string,arg2:logs.Source):Promise<logs.Start
 
 export function LogsStop(arg1:string):Promise<void>;
 
+export function MediaRelease(arg1:string):Promise<void>;
+
+export function MediaURL(arg1:string,arg2:string):Promise<string>;
+
 export function MonitorGPUProcesses(arg1:string):Promise<sysmon.GPUProcessList>;
 
 export function MonitorProcesses(arg1:string,arg2:string):Promise<sysmon.ProcessList>;
@@ -327,6 +417,14 @@ export function MonitorUnwatch(arg1:string):Promise<void>;
 export function MonitorWatch(arg1:string):Promise<void>;
 
 export function NginxCheckCerts(arg1:string):Promise<void>;
+
+export function NginxContainerFile(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function NginxContainerList(arg1:string,arg2:string):Promise<nginx.ContainerConfig>;
+
+export function NginxContainerReload(arg1:string,arg2:string,arg3:string):Promise<nginx.ReloadResult>;
+
+export function NginxContainerTest(arg1:string,arg2:string):Promise<nginx.TestResult>;
 
 export function NginxCreate(arg1:string,arg2:nginx.NewSite,arg3:string,arg4:string):Promise<nginx.CreateResult>;
 
@@ -352,11 +450,35 @@ export function NginxRemove(arg1:string,arg2:string,arg3:boolean,arg4:string):Pr
 
 export function NginxRenderSite(arg1:nginx.NewSite):Promise<string>;
 
+export function NginxRenewStatus(arg1:string):Promise<nginx.Renew>;
+
 export function NginxSiteOptions(arg1:string):Promise<nginx.SiteOptions>;
 
 export function NginxTest(arg1:string):Promise<nginx.TestResult>;
 
 export function NginxToggle(arg1:string,arg2:string,arg3:boolean,arg4:string):Promise<void>;
+
+export function OllamaCancelPull(arg1:string):Promise<void>;
+
+export function OllamaChat(arg1:string,arg2:string,arg3:number,arg4:string,arg5:Array<ollama.ChatMessage>):Promise<string>;
+
+export function OllamaDelete(arg1:string,arg2:string,arg3:number,arg4:string):Promise<void>;
+
+export function OllamaDeleteLine(arg1:string,arg2:number,arg3:string):Promise<string>;
+
+export function OllamaFind(arg1:string):Promise<ollama.Found>;
+
+export function OllamaModels(arg1:string,arg2:string,arg3:number):Promise<Array<ollama.Model>>;
+
+export function OllamaPull(arg1:string,arg2:string,arg3:number,arg4:string):Promise<ollama.PullProgress>;
+
+export function OllamaPullLine(arg1:string,arg2:number,arg3:string):Promise<string>;
+
+export function OllamaPulls(arg1:string):Promise<Array<ollama.PullProgress>>;
+
+export function OllamaStopChat(arg1:string):Promise<void>;
+
+export function OllamaVersion(arg1:string,arg2:string,arg3:number):Promise<string>;
 
 export function PackagesApps(arg1:string):Promise<Array<packages.App>>;
 
@@ -374,13 +496,21 @@ export function PortsList(arg1:string):Promise<ports.List>;
 
 export function PortsProbe(arg1:string,arg2:string,arg3:number,arg4:string):Promise<string>;
 
+export function PuttySessions():Promise<puttyimport.Listing>;
+
 export function Relaunch():Promise<void>;
 
 export function ReorderServers(arg1:Array<string>):Promise<void>;
 
+export function ReplaceHostKey(arg1:string,arg2:string,arg3:Array<string>):Promise<void>;
+
 export function SSHConfigHosts():Promise<Array<sshconfig.Candidate>>;
 
+export function SaveCredential(arg1:store.Credential,arg2:string):Promise<app.CredentialView>;
+
 export function SaveServer(arg1:app.ServerInput):Promise<app.ServerView>;
+
+export function SaveTextFile(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function SecurityApply(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
@@ -394,7 +524,11 @@ export function SecurityPasswordStatus(arg1:string):Promise<security.PasswordSta
 
 export function SecurityPlan(arg1:string,arg2:string,arg3:boolean):Promise<security.Plan>;
 
+export function SecurityPlanUnban(arg1:string,arg2:string,arg3:boolean):Promise<security.Plan>;
+
 export function SecurityReport(arg1:string):Promise<security.Report>;
+
+export function SecurityUnban(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function ServerProxyPlan(arg1:string):Promise<conn.ProxyPlan>;
 
@@ -427,6 +561,80 @@ export function SudoForgetAfter(arg1:number):Promise<void>;
 export function SudoSetPassword(arg1:string,arg2:string):Promise<void>;
 
 export function SudoState(arg1:string):Promise<string>;
+
+export function SyncAvailable():Promise<boolean>;
+
+export function SyncCancelSignIn():Promise<void>;
+
+export function SyncChangePassphrase(arg1:string,arg2:string,arg3:string):Promise<app.SyncKeysResult>;
+
+export function SyncDecide(arg1:boolean,arg2:string):Promise<string>;
+
+export function SyncDevices():Promise<app.SyncDevicesResult>;
+
+export function SyncEngineStatus():Promise<engine.Status>;
+
+export function SyncHeld():Promise<engine.Held>;
+
+export function SyncHistory():Promise<Array<engine.HistoryItem>>;
+
+export function SyncHistoryRestore(arg1:string,arg2:string):Promise<void>;
+
+export function SyncKeysStatus():Promise<app.SyncKeysResult>;
+
+export function SyncLinkCancel():Promise<app.SyncLinkAnswer>;
+
+export function SyncLinkMerge(arg1:string,arg2:Record<string, boolean>,arg3:boolean):Promise<app.SyncLinkAnswer>;
+
+export function SyncLinkPreview():Promise<app.SyncLinkAnswer>;
+
+export function SyncLinkResume():Promise<app.SyncLinkAnswer>;
+
+export function SyncLinkState():Promise<app.SyncLinkAnswer>;
+
+export function SyncNewDevices():Promise<Array<sync.Device>>;
+
+export function SyncOutbox():Promise<engine.Outbox>;
+
+export function SyncRefresh():Promise<sync.Status>;
+
+export function SyncRekey(arg1:string,arg2:string):Promise<app.SyncKeysResult>;
+
+export function SyncResetPassphrase(arg1:string,arg2:string):Promise<app.SyncKeysResult>;
+
+export function SyncRestore(arg1:string,arg2:string):Promise<app.SyncLinkAnswer>;
+
+export function SyncRestorePlan(arg1:string):Promise<app.SyncLinkAnswer>;
+
+export function SyncRevokeDevice(arg1:string):Promise<string>;
+
+export function SyncSaveKit(arg1:string,arg2:string):Promise<string>;
+
+export function SyncSetUp(arg1:string):Promise<app.SyncKeysResult>;
+
+export function SyncSignIn():Promise<sync.Status>;
+
+export function SyncSignOut():Promise<void>;
+
+export function SyncStart():Promise<void>;
+
+export function SyncStatus():Promise<sync.Status>;
+
+export function SyncStop():Promise<void>;
+
+export function SyncUndoDeletes(arg1:Array<string>):Promise<void>;
+
+export function SyncUnlock(arg1:string,arg2:string):Promise<app.SyncKeysResult>;
+
+export function SyncUnlockRecovery(arg1:string):Promise<app.SyncKeysResult>;
+
+export function SyncWake():Promise<void>;
+
+export function TabbyConfigPath():Promise<string>;
+
+export function TabbyPickConfig(arg1:string):Promise<string>;
+
+export function TabbyProfiles(arg1:string):Promise<appimport.Listing>;
 
 export function TermClose(arg1:string):Promise<void>;
 
@@ -471,6 +679,12 @@ export function UpdateInstall(arg1:string):Promise<void>;
 export function UpdateRestart():Promise<void>;
 
 export function UpdateVersion():Promise<string>;
+
+export function VoltiusConnections(arg1:string,arg2:string,arg3:boolean):Promise<appimport.Listing>;
+
+export function VoltiusForget():Promise<void>;
+
+export function VoltiusPickExport(arg1:string):Promise<string>;
 
 export function WallpaperClear():Promise<void>;
 

@@ -1,6 +1,7 @@
 import { EventsOn } from '../../../wailsjs/runtime/runtime'
 import type { FleetJob } from './fleet'
 import type { LockState } from './lock'
+import type { PullProgress } from './ollama'
 import type { Tunnel } from './ports'
 import type { ConnState, Platform } from './servers'
 
@@ -8,6 +9,7 @@ import type { ConnState, Platform } from './servers'
 export const Events = {
   ConnStatus: 'conn:status',
   ConnHostKeyPrompt: 'conn:hostkey-prompt',
+  ConnLoginCheck: 'conn:login-check',
   TermData: 'term:data',
   TermExit: 'term:exit',
   FleetJob: 'fleet:job',
@@ -21,6 +23,9 @@ export const Events = {
   AuditEntry: 'audit:entry',
   LockState: 'lock:state',
   TunnelChanged: 'tunnel:changed',
+  OllamaPull: 'ollama:pull',
+  OllamaChat: 'ollama:chat',
+  DatabaseExport: 'database:export',
 } as const
 
 export type EventName = (typeof Events)[keyof typeof Events]
@@ -44,6 +49,20 @@ export interface HostKeyPrompt {
   host: string
   keyType: string
   fingerprint: string
+}
+
+/**
+ * A sign-in the server asked for during login, with a link to finish it
+ * (Tailscale SSH in check mode, #432). The login waits until it is done.
+ */
+export interface LoginCheck {
+  serverID: string
+  /** The address that asked: a jump host's when the check comes from a hop. */
+  host: string
+  /** The server's banner, control characters removed. */
+  message: string
+  /** An https link, opened only when the user asks. */
+  url: string
 }
 
 export interface TermData {
@@ -208,6 +227,7 @@ function on<T>(name: EventName, handler: (payload: T) => void): Unsubscribe {
 
 export const onConnStatus = (h: (p: ConnStatus) => void) => on(Events.ConnStatus, h)
 export const onHostKeyPrompt = (h: (p: HostKeyPrompt) => void) => on(Events.ConnHostKeyPrompt, h)
+export const onLoginCheck = (h: (p: LoginCheck) => void) => on(Events.ConnLoginCheck, h)
 export const onTermData = (h: (p: TermData) => void) => on(Events.TermData, h)
 export const onTermExit = (h: (p: TermExit) => void) => on(Events.TermExit, h)
 export const onFleetJob = (h: (p: FleetJob) => void) => on(Events.FleetJob, h)
@@ -223,3 +243,29 @@ export const onAuditEntry = (h: (p: AuditEntry) => void) => on(Events.AuditEntry
 export const onLockState = (h: (p: LockState) => void) => on(Events.LockState, h)
 
 export const onTunnelChanged = (h: (p: Tunnel[]) => void) => on(Events.TunnelChanged, h)
+
+/** Rows written so far by the table export running. */
+export interface DatabaseExportProgress {
+  serverID: string
+  rows: number
+}
+
+export const onDatabaseExport = (h: (p: DatabaseExportProgress) => void) =>
+  on(Events.DatabaseExport, h)
+
+/** A piece of a chat reply; the last one has done set. */
+export interface OllamaChatEvent {
+  streamID: string
+  /** Reply text since the last event. */
+  delta: string
+  /** The model's reasoning since the last event, for models that send it apart. */
+  thinking?: string
+  done: boolean
+  canceled?: boolean
+  evalCount?: number
+  evalDurationNs?: number
+  error?: { code: string; message: string }
+}
+
+export const onOllamaPull = (h: (p: PullProgress) => void) => on(Events.OllamaPull, h)
+export const onOllamaChat = (h: (p: OllamaChatEvent) => void) => on(Events.OllamaChat, h)

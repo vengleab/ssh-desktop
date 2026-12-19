@@ -4,6 +4,24 @@
 
 Every app in Davish, what it does and what it runs on the server. The interface is in English, Vietnamese, Simplified Chinese, Spanish, German, Korean or French; screenshots show demo data from the browser preview, and some are still of the Vietnamese interface.
 
+## Remote Desktop
+
+A server can be saved as **RDP**. Opening its card starts the computer's own Remote Desktop client: Remote Desktop Connection (`mstsc`) on Windows, FreeRDP (`xfreerdp`) on Linux. Davish does not include an RDP client, and it does not open a shell or any of the SSH apps for that server. macOS is not supported yet.
+
+The optional password is stored in the system keychain, never in Davish's config. Windows receives it through Credential Manager (`TERMSRV/<host>`), not on a command line, and only for an entry Davish itself wrote. A password already saved in Remote Desktop is left alone. That copy stays outside Davish's lock, and the dialog says so. Linux receives it on the client's standard input (`/from-stdin`). Nothing is written to an `.rdp` file or a temporary file. Leave the password empty and the client asks for it.
+
+## SFTP-only
+
+A server can be saved as **SFTP only** instead of a full SSH login. Davish still connects over SSH, checks the host key and signs in the same way, then opens only the SFTP subsystem. It never starts a shell and never runs a command on that server, which is what a hosting account with `ForceCommand internal-sftp` allows.
+
+Opening it lands in Files. Upload, download, rename, delete of a file or an empty folder, and the Editor and Viewer all go through SFTP. A folder that still has something in it is not deleted: that would walk names that could be swapped for links. Terminal, services, Docker and the other apps are not offered (Launchpad shows them greyed out), and so are the Files actions that need a command: search across the tree, compress, and anything with sudo. A server saved before this choice existed, and anything imported from PuTTY, Tabby or `~/.ssh/config`, stays a full SSH login.
+
+## Containers and Docker sandboxes
+
+A server can also be a **Container**. In the server dialog choose **Connection → Container**, then the runtime (**Container** for `docker exec`, **Docker sandbox** for `docker sandbox exec`, **sbx sandbox** for `sbx exec`) and the container's name or ID; clicking the field lists the ones running. Leave the user empty for the container's own, or give a name or `uid[:gid]` as `docker exec --user` takes. The container runs on this computer, or wherever your docker context or `DOCKER_HOST` points.
+
+There is no SSH server, port or key: Davish runs every command, terminal and file operation with the runtime's exec command, through the container's `/bin/sh`, as the user's login shell from `/etc/passwd` and starting in their home folder, as an SSH login would. Every app is offered, as for an SSH server. Files go through the container's own `sftp-server` when it has one, and otherwise through `cat`, `stat`, `mv` and friends, so a slim image works too; Davish installs nothing in it. Ports & tunnels and Browser reach the container's own ports with `socat`, `nc` or bash, whichever it has. A command still running when its window closes is ended inside the container, which `docker exec` does not do by itself. If the container stops, the connection reconnects once it is running again. The Command log exports a container's commands as `docker exec -it … sh -c` lines.
+
 ## Terminal
 
 xterm.js with tabs, copy/paste, GPU rendering, and an optional powerline prompt injected into bash at login, with nothing written on the server.
@@ -66,6 +84,10 @@ CodeMirror 6 with highlighting for nginx, YAML, JSON, shell, env and config file
 
 Settings → Editor sets the font size, wrapping of long lines, line numbers, marks for spaces and tabs (to spot a tab in a YAML file) and what the Tab key inserts (2 spaces, 4 spaces or a tab), next to the backup choice.
 
+## Viewer
+
+Double-click a picture (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO or SVG) or an MP4 video in Files and it opens in the Viewer instead of the Editor; ← and → go through the other pictures and videos in the same folder, and Space plays and pauses. Nothing is downloaded to disk: Davish reads the file over SFTP while it is shown, at most 8 MB at a time, through a link that reaches that one file only and stops working when the app locks, the server disconnects or the file is closed. Playback pauses the moment Davish locks and comes back paused at the same second after unlocking. Whether a video plays depends on the system's decoders, and one the system cannot decode says so instead of a blank window. On Linux video does not play yet: WebKitGTK cannot stream it from the app, so the Viewer says so. Other video formats and audio are not supported yet.
+
 ## Logs
 
 Follow a unit's journal, a file or a container. Filter, pause, highlight errors, and click a file path to open it in the Editor at that line. A log you may not read is followed again as root through `sudo`.
@@ -88,7 +110,9 @@ On a Windows server (OpenSSH, Windows PowerShell 5.1, nothing installed) Monitor
 
 ## All servers
 
-Every server in one window, from the server menu, Launchpad or Spotlight: connected or not, CPU, memory, the `/` disk, load, uptime and network, with its alerts (a failed service, a restart loop, a full disk…) counted and the latest one shown. Connect a server or switch to it from its card. Readings are collected only while the window is open, over the same session Monitor uses.
+Every server in one window, from the server menu, Launchpad or Spotlight: connected or not, CPU, memory, the `/` disk, load, uptime and network, with its alerts (a failed service, a restart loop, a full disk…) counted and the latest one shown. Connect a server or switch to it from its card, or **Connect all** the servers shown that are down: four at a time, with a Stop, and nothing on its own at launch. A new host key, a proxy command to confirm or a password that is not saved never pops up one dialog after another; those servers are listed when the run ends, each with its button. Readings are collected only while the window is open, over the same session Monitor uses.
+
+**Saved logins.** In the server form, tick **Keep this login for other servers** and the user, login method, key path and password or passphrase are kept for the next server: pick it under **Saved login** and they are filled in, the secret copied to that server when you save. Secrets stay in the system keychain, sealed by the app lock. A server keeps its own copy: changing or removing a saved login (Settings → Security) changes no server.
 
 **Map** on a connected server's card shows which requests reach which program: each nginx site as a chain `domain → nginx :443 → :3000 → container (stack)`, static sites with their folder, and ports open to the outside that no site proxies to. A database port open to the Internet, an upstream nobody listens on and a certificate expiring within 14 days are flagged at the top, each with a button to the app that fixes it; every link opens its app (Nginx, the Browser, Docker at that container). Below, what runs (compose stacks and listening programs) and the disks. It only reads what Nginx, Ports, Docker and Disk already read. The window filters by name, host, tag or group, and with four servers or more it can put servers with alerts first. **List** shows every server as one compact row (readings, alerts, map, connect or disconnect, edit), and the window adds, imports, edits and disconnects servers itself. `⌘O` (Ctrl+O) opens it from anywhere.
 
@@ -126,6 +150,8 @@ Laid out like Docker Desktop. Containers as cards or in a table, switched from t
 
 **Compose**: each project's ⋮ menu has up, pull, restart and down, plus its compose file in the Editor; **New compose stack…** writes a `compose.yaml` from a template (one container, web + database, app + Redis) into a folder, never over an existing one. Create networks and volumes, and copy any container as the `docker run` command that would make it again.
 
+**Podman**: a server with Podman works in the same app. Davish checks once whether the server has `docker`, `podman` or both (a read-only `command -v`, never through sudo), uses Podman when it is the only one, and shows a **Docker | Podman** switch when there are both. Everything works with Podman: containers, their logs and details, start, stop, restart and delete, images, volumes, the Disks card, new containers and networks, copy as `podman run`, and compose stacks, each confirmation showing the `podman …` line it runs. Compose goes into the project's folder first (`cd … && podman compose -p …`), which both podman-compose and docker-compose accept. A `docker` that is really Podman (`podman-docker`) is read right too.
+
 <table><tr>
   <td><img src="assets/screenshots/en/docker.jpg" alt="Docker with a compose project and a container in a restart loop"></td>
   <td><img src="assets/screenshots/en/docker-images.jpg" alt="An image and its layers"></td>
@@ -145,7 +171,7 @@ Sites, server blocks and upstreams; turn sites on or off, `nginx -t` before ever
 
 **New site…** sets up a reverse proxy (to a port or a container, WebSocket optional), a static folder or PHP-FPM (the installed php-fpm socket is found for you). You see and can edit the generated config and the exact command before anything runs; the site is enabled only if `nginx -t` passes, otherwise it is turned off again and nginx's error is shown.
 
-When the server has no nginx of its own but a running Docker container serves one (an `nginx`, `nginx-proxy-manager` or `nginx-unprivileged` image), the app says so and opens that container in Docker, instead of offering to install a second nginx that would fight it for ports 80 and 443. **Install nginx on the server anyway** is still there, for a container that leaves those ports free.
+When the server has no nginx of its own but a running Docker or Podman container serves one (an `nginx`, `nginx-proxy-manager` or `nginx-unprivileged` image), the app manages that nginx instead of offering to install a second one that would fight it for ports 80 and 443: its sites, server blocks and certificates, read with `docker cp`, with `nginx -t` and the reload run in the container. Files that a bind mount or a volume puts on the server open in the Editor; files only in the container, and the hosts nginx-proxy-manager writes, are shown read-only. With several nginx containers, pick one in the sidebar. **Install nginx on the server anyway** is still there, for a container that leaves those ports free.
 
 **Turn on HTTPS…** checks, from your machine, that each domain points to the server, warns about those that do not, then opens a terminal with `sudo certbot --nginx -d …` typed in (redirect HTTP to HTTPS optional).
 
@@ -181,6 +207,14 @@ MariaDB/MySQL, PostgreSQL and MongoDB databases with their size, and SQLite file
 
 <img src="assets/screenshots/en/sqlite-rows.jpg" alt="Reading the rows of a SQLite table, 100 to a page" width="100%">
 
+## Ollama
+
+Ollama models on the server, from Launchpad or Spotlight. **Find** looks, read-only, for containers of an `ollama` image, at the host port that publishes Ollama's (a container started with `-p 11435:11434` is found on 11435), and for an `ollama` process on the server itself, with the port from its `OLLAMA_HOST`. Add any other instance by its port, and by its address when it runs on another machine of the server's network: Davish asks it its version first and remembers it for that server. When Docker needs sudo, Find says so and searches the containers once you give the sudo password.
+
+Each instance lists its models with their size, parameters, quantization and when they changed, and which are in memory right now. **Pull model…** takes a name from ollama.com/library and shows its progress; the download runs on the server and keeps going when you close the window. **Update** pulls a model again and **Delete** removes one, each after showing the exact request. The **Playground** chats with a model, the reply as it comes, with what a reasoning model thinks folded away and the tokens per second; nothing is saved.
+
+Davish talks to Ollama's API through your SSH connection, over a channel to the port as the server sees it: nothing is installed on the server and nothing listens on your computer. The server's SSH must allow port forwarding (`AllowTcpForwarding`, on by default). Pulls and deletes go in the Command log as the `curl` command that does the same from the server.
+
 ## Deploy an app
 
 From Launchpad or Spotlight: a wizard from a git repository, a Docker image or a folder already on the server, run as a systemd service (the unit file is generated from a form), with docker compose, as a container or as static files, behind an nginx site on your domains with a Let's Encrypt certificate. Every file and command shows before anything runs; then it all runs step by step in a terminal and stops at the first step that fails. The last page lists what was made and gives one command that removes it all, to start over.
@@ -195,6 +229,8 @@ The account at the top of the sidebar shows who the server works as for git: the
   <td><img src="assets/screenshots/en/git.jpg" alt="The commit graph of every branch"></td>
   <td><img src="assets/screenshots/git-changes.jpg" alt="Changed files and a diff"></td>
 </tr></table>
+
+**Deploy on push from GitHub Actions.** In the Deploy dialog, **On push…** sets up the same steps to run from GitHub Actions on every push to a branch: Davish makes a key in memory, shows the exact command that adds it to the deploy user's `authorized_keys` (limited with `restrict`, marked with the repository's name), shows the five secrets to paste into the repository once (the private key is never written to disk and is gone when the dialog closes), and writes `.github/workflows/deploy.yml` into the repository (asking before replacing one). The workflow uses `ssh` only, checks the host key Davish pinned, and runs no third-party action. A step with `sudo` is flagged, since nobody can type a password on Actions. **Stop deploying from Actions** lists the exact `authorized_keys` lines Davish added for the repository and removes only those.
 
 ## Ports & tunnels
 
@@ -237,21 +273,36 @@ The server's `authorized_keys` with the key Davish logs in with marked; add or r
 
 ## ~/.ssh/config, Ansible and ProxyJump
 
-Import hosts from `~/.ssh/config` in one go, keys and `ProxyJump` included; Davish only reads the file. Servers behind a bastion connect through it, each hop with its own host key check, and the whole chain reconnects on its own. `ProxyCommand` works too: a host reached through a command (say `websocat` bridging a WebSocket) is imported with its command, and Davish runs it exactly as ssh would, with the same `%h`, `%p` and `%r` tokens. A command that came from an import is shown first, with the exact line it will run, and Davish asks once (and again if it changes); one you type in the dialog runs at once.
+Import hosts from `~/.ssh/config` in one go, keys and `ProxyJump` included; Davish only reads the file. Servers behind a bastion connect through it, each hop with its own host key check, and the whole chain reconnects on its own. `ProxyCommand` works too: a host reached through a command (say `websocat` bridging a WebSocket) is imported with its command, and Davish runs it exactly as ssh would, with the same `%h`, `%p` and `%r` tokens. The command is also taken from a `Match host` block, as Coder and Devpod write it; only the `host` criterion is checked, so an `exec` on the same line never runs. A command that came from an import is shown first, with the exact line it will run, and Davish asks once (and again if it changes); one you type in the dialog runs at once.
 
 Already use Ansible? The **Ansible inventory** tab reads an INI inventory (it finds `/etc/ansible/hosts`, `$ANSIBLE_INVENTORY` or the one in `~/.ansible.cfg`, or you choose the file): `ansible_host`, `ansible_user`, `ansible_port`, the key file and a `ProxyJump` in `ansible_ssh_common_args`, with group variables and ranges such as `web[01:03]`. Pick hosts one by one or a whole group at a time; groups are not saved. Passwords in the inventory are never read, and hosts that use templates, Vault or a non-SSH connection are listed as skipped, with the reason. YAML inventories are not read yet.
 
 ![Importing servers from an Ansible inventory](assets/screenshots/en/import-ansible.jpg)
 
-## Containers and Docker sandboxes
+Coming from PuTTY? When this computer has PuTTY sessions (the registry on Windows, `~/.putty/sessions` on Linux and macOS), the import dialog gets a **PuTTY** tab that lists them: host, user, port and the key file, `.ppk` included. Davish only reads them and never changes PuTTY's settings or copies a key. Telnet and serial sessions are skipped with the reason, and what a server does not take along (a proxy, port forwardings, a key file that is not there) is said under it. A proxy password PuTTY may keep is never read.
 
-A server can also be a container. In the server dialog choose **Docker container**, then the runtime (**Container** for `docker exec`, **Docker sandbox** for `docker sandbox exec`, **sbx sandbox** for `sbx exec`) and the container's name or ID; clicking the field lists the ones running. Leave the user empty for the container's own, or give a name or `uid[:gid]` as `docker exec --user` takes. The container runs on this computer, or wherever your docker context or `DOCKER_HOST` points.
+Use Tabby or Voltius? The import dialog also has a **Tabby** tab, which reads Tabby's `config.yaml` (found on its own, or chosen for a portable Tabby), and a **Voltius** tab, which reads a file exported from Voltius, plain or encrypted: Davish asks for its passphrase, decrypts it in memory and does not keep it. Folders become groups and jump hosts come along. Davish only reads and never changes either app's settings or copies a key. A host that logs in with a password is asked for it when it connects, unless you tick **Import passwords too** on the Voltius tab: then the password in the export goes straight into the keychain entry of each server the import adds, and the list marks which ones get it. A host whose key stays inside the app tries your SSH agent and `~/.ssh` keys. Entries Davish cannot use are listed with the reason before anything is saved, and what a server does not take along (a proxy, port forwards, port knocking, NetBird) is said under it. A Tabby config encrypted with Tabby's vault, or a very old one, is refused with a message.
 
-There is no SSH server, port or key: Davish runs every command, terminal and file operation with the runtime's exec command, through the container's `/bin/sh`, as the user's login shell from `/etc/passwd` and starting in their home folder, as an SSH login would. Files go through the container's own `sftp-server` when it has one, and otherwise through `cat`, `stat`, `mv` and friends, so a slim image works too; Davish installs nothing in it. Ports & tunnels and Browser reach the container's own ports with `socat`, `nc` or bash, whichever it has. A command still running when its window closes is ended inside the container, which `docker exec` does not do by itself. If the container stops, the connection reconnects once it is running again. The Command log exports a container's commands as `docker exec -it … sh -c` lines.
+Coming from FinalShell? The **FinalShell** tab finds its data folder in the usual place (`~/Library/FinalShell` on macOS, `~/.finalshell` on Linux, `%LOCALAPPDATA%\finalshell` on Windows), or you choose the folder FinalShell is installed in. Its folders become groups in All servers. Davish never reads a password or a key FinalShell keeps: a server that used a password asks for it when it connects, and one that used a key kept inside FinalShell tries your SSH agent and the keys in `~/.ssh`. Remote desktop connections are skipped with the reason.
+
+## Export and import your setup
+
+Moving to a new computer should not mean adding every server again. **File → Export setup to an encrypted file…** saves your servers (name, address, user, group, tag, jump host, key path and proxy command) and a few appearance settings, such as the theme and the Terminal and Editor looks, into one `.davish` file sealed with a passphrase you choose (at least 8 characters). It works with no account and no server in between: the file is yours to copy by hand, and without the passphrase it opens for nobody. Davish cannot recover a lost passphrase.
+
+Passwords, key passphrases and private keys are never in the file, and neither are the settings that guard the app (the lock, the sudo prompt, updates), so a file cannot switch those off. The file is encrypted with Argon2id and XChaCha20-Poly1305 and its header is authenticated too: a wrong passphrase or a file that was changed after it was written is refused, and a file from a newer Davish says so instead of guessing.
+
+![Importing a setup: the preview lists what changes before anything does](assets/screenshots/en/export-import.jpg)
+
+**Import setup from an encrypted file…** asks for the file and its passphrase, then lists exactly what it would add, update, remove, keep and skip. Nothing changes until you confirm, and if your servers change in between, Davish refuses and shows the new list instead of doing something you did not see.
+
+- **Merge** (the default) adds what is missing and updates a server only when the file's copy is provably newer than yours. It removes nothing.
+- **Replace** makes your servers match the file. The servers the file does not list are removed from this computer together with their saved passwords and passphrases; the button is red and every server it would remove is named in the list.
+
+What a file brings is checked again as if you had typed it: a record that is not a valid server is listed and skipped, and one bad record does not stop the others. A proxy command that arrives in a file is never trusted; it is listed under "To check after importing", and Davish asks you to confirm it the first time you connect. A server that uses a key needs the key at the same path on the new computer, and one that uses a password asks for it again.
 
 ## Spotlight & Launchpad
 
-A real menu bar (File, View, Go, Window, Help and the focused app's own commands) with every shortcut listed under `⌘/`, and a `?` on each app explaining what it does and which commands it runs. `⌘K` (or the magnifier in the menu bar) to open an app, a service, a container, a folder, a `/path`, or `> a command` typed into a terminal. Launchpad (`⌘⇧A`) starts with the five apps you opened last, then every app in groups (files & terminal, monitoring, web & containers, security & access, development, system), with a tab per group and a search across all of them; `+` pins an app to the Dock, `−` takes it off, and one button puts the Dock back as it came.
+A real menu bar (File, View, Go, Window, Help and the focused app's own commands) with every shortcut listed under `⌘/`, and a `?` on each app explaining what it does and which commands it runs. `⌘K` (or the magnifier in the menu bar) to open an app, a service, a container, a folder, a `/path`, or `> a command` typed into a terminal. Launchpad (`⌘⇧A`) starts with the five apps you opened last, then every app in groups (files & terminal, monitoring, web & containers, security & access, development, system), with a tab per group and a search across all of them; `+` pins an app to the Dock on all servers or only on the one open, `−` takes it off the same way (an outlined `−` marks a pin of this server alone), and one button puts the Dock back as it came, everywhere or on this server. The Dock's right-click menu offers the same choices, and its order is the same on every server.
 
 <table><tr>
   <td><img src="assets/screenshots/spotlight.jpg" alt="Spotlight"></td>
@@ -302,4 +353,4 @@ The Dock sits at the bottom by default; Settings → Dock moves it to the left, 
 
 ## Language
 
-The whole interface comes in English, Vietnamese, Simplified Chinese, Spanish (Spain), German, Korean and French: menus, dialogs, help, error messages, the dates and numbers. The first time, Davish follows your system's language; after that, pick one in Settings → General → Language. Davish restarts to switch, and your servers reconnect on their own.
+The whole interface comes in English, Vietnamese, Simplified Chinese, Spanish (Spain), German, Korean and French: menus, dialogs, help, error messages, the dates and numbers. The first time, Davish follows your system's language; after that, pick one in Settings → General → Language. Davish restarts to switch, and your servers reconnect on their own. Arabic and Brazilian Portuguese are there as previews: Arabic falls back to English for text not yet translated, and Brazilian Portuguese was translated by an AI and not yet reviewed by a professional translator.

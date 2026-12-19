@@ -66,6 +66,10 @@ describe('i18n', () => {
     expect(savedLang()).toBe('ar')
     system('ar-EG')
     expect(savedLang()).toBe('ar')
+    system('pt-BR')
+    expect(savedLang()).toBe('pt')
+    system('pt-PT')
+    expect(savedLang()).toBe('pt')
   })
 
   it('prefers the saved choice, and the URL over both', async () => {
@@ -110,6 +114,9 @@ describe('i18n', () => {
     expect(i18n.t.serverDialog.confirmDelete('demo-vps')).toContain('demo-vps')
     expect(i18n.t.cron.dayNames).toHaveLength(7)
     expect(i18n.t.docker.ago(2, 'day', false)).toBe('قبل يومين')
+    await i18n.loadLang('pt')
+    expect(i18n.locale).toBe('pt-BR')
+    expect(i18n.t.apps.settings).toBe('Configurações')
   })
 
   it('saves the new language and restarts Davish', async () => {
@@ -128,6 +135,35 @@ describe('i18n', () => {
     relaunch.mockRejectedValue(new Error('not an app bundle'))
     await i18n.switchLang('en')
     expect(reload).toHaveBeenCalledOnce()
+  })
+
+  // App help names a shortcut through its command, so the line follows the
+  // keys someone chose. Only macOS's native ⌘C / ⌘V stays written out.
+  describe.each([
+    ['macOS', 'Macintosh'],
+    ['Windows', 'Windows NT 10.0'],
+  ])('app help on %s', (_os, userAgent) => {
+    it('writes no shortcut by hand and names only known commands', async () => {
+      vi.stubGlobal('navigator', { language: 'vi-VN', userAgent })
+      const i18n = await fresh()
+      const { commandById } = await import('../keys/commands')
+      for (const lang of i18n.LANGS) {
+        await i18n.loadLang(lang)
+        const written: string[] = []
+        for (const [app, h] of Object.entries(i18n.t.help.apps)) {
+          for (const line of [h.does, ...h.actions, ...h.keys, ...h.runs]) {
+            if (typeof line !== 'string') {
+              expect(commandById(line.command), `${lang} ${app}: ${line.command}`).toBeDefined()
+              continue
+            }
+            if (/⌘|Ctrl\+/.test(line)) written.push(`${app}: ${line}`)
+          }
+        }
+        expect(written, lang).toEqual(
+          userAgent === 'Macintosh' ? [expect.stringMatching(/^terminal: ⌘C \/ ⌘V/)] : [],
+        )
+      }
+    })
   })
 
   it('does nothing for the current language', async () => {

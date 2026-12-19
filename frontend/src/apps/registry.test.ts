@@ -26,6 +26,7 @@ describe('isAvailable', () => {
       'ports',
       'deploy',
       'database',
+      'ollama',
       'services',
       'nginx',
       'cron',
@@ -52,6 +53,24 @@ describe('isAvailable', () => {
     for (const os of ['linux', 'windows', 'darwin'] as const) {
       expect(isAvailable(monitor, os), os).toBe(true)
     }
+  })
+
+  it('offers only the apps that need no shell on an SFTP-only server', () => {
+    const ids = availableOn(apps, 'unknown', 'sftp').map((a) => a.id)
+    expect(ids.sort()).toEqual(
+      ['editor', 'files', 'servers', 'settings', 'transfers', 'viewer'].sort(),
+    )
+    expect(isAvailable(getApp('terminal'), 'linux', 'sftp')).toBe(false)
+    expect(isAvailable(getApp('files'), undefined, 'sftp')).toBe(true)
+    // A full login is unchanged: an unknown OS still allows every app.
+    expect(isAvailable(getApp('terminal'), 'unknown', 'ssh')).toBe(true)
+  })
+
+  it('offers no SSH apps for a Remote Desktop server', () => {
+    const ids = availableOn(apps, 'windows', 'rdp').map((a) => a.id)
+    expect(ids.sort()).toEqual(['servers', 'settings'])
+    expect(isAvailable(getApp('files'), 'windows', 'rdp')).toBe(false)
+    expect(isAvailable(getApp('terminal'), 'windows', 'rdp')).toBe(false)
   })
 
   it('filters a list for the Dock', () => {

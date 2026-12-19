@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,4 +59,33 @@ func decoded(t *testing.T, payload any) apperr.Error {
 		t.Fatalf("payload %q is not JSON: %v", s, err)
 	}
 	return e
+}
+
+func TestOllamaDeleteLineIsTheRequestShown(t *testing.T) {
+	got, err := (&App{}).OllamaDeleteLine("127.0.0.1", 11435, "llama3.2:3b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `curl -X DELETE http://127.0.0.1:11435/api/delete -d '{"model":"llama3.2:3b"}'`; got != want {
+		t.Fatalf("got %s", got)
+	}
+}
+
+func TestOpenSSHKnownHostsPerSystem(t *testing.T) {
+	const sys = "/etc/ssh/ssh_known_hosts"
+	for _, tc := range []struct {
+		goos, home string
+		want       []string
+	}{
+		{"windows", `C:\Users\u`, []string{filepath.Join(`C:\Users\u`, ".ssh", "known_hosts")}},
+		{"windows", "", nil},
+		{"linux", "/home/u", []string{filepath.Join("/home/u", ".ssh", "known_hosts"), sys}},
+		{"darwin", "/Users/u", []string{filepath.Join("/Users/u", ".ssh", "known_hosts"), sys}},
+		{"linux", "", []string{sys}},
+		{"darwin", "", []string{sys}},
+	} {
+		if got := opensshKnownHosts(tc.goos, tc.home); !slices.Equal(got, tc.want) {
+			t.Errorf("%s, %q: got %q, want %q", tc.goos, tc.home, got, tc.want)
+		}
+	}
 }

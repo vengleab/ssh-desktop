@@ -4,6 +4,24 @@
 
 Mọi app trong Davish, làm được gì và chạy gì trên server. Ảnh chụp dùng dữ liệu mẫu của bản xem trước trên trình duyệt.
 
+## Remote Desktop
+
+Server có thể lưu ở dạng **RDP**. Mở thẻ của nó là chạy chương trình Remote Desktop của máy: Remote Desktop Connection (`mstsc`) trên Windows, FreeRDP (`xfreerdp`) trên Linux. Davish không kèm sẵn client RDP, và không mở shell hay app SSH nào cho server đó. macOS chưa được hỗ trợ.
+
+Mật khẩu, nếu có, nằm trong keychain hệ thống, không nằm trong cấu hình của Davish. Windows nhận mật khẩu qua Credential Manager (`TERMSRV/<host>`), không qua dòng lệnh, và chỉ với mục do chính Davish ghi. Mật khẩu đã lưu trong Remote Desktop được giữ nguyên. Bản sao đó nằm ngoài khóa của Davish, và hộp thoại nói rõ điều này. Linux nhận mật khẩu trên stdin của chương trình (`/from-stdin`). Không có file `.rdp` hay file tạm nào được ghi. Để trống mật khẩu thì chương trình sẽ hỏi.
+
+## Chỉ SFTP
+
+Server có thể lưu ở dạng **Chỉ SFTP** thay vì đăng nhập SSH đầy đủ. Davish vẫn kết nối qua SSH, kiểm tra host key và đăng nhập như thường, rồi chỉ mở subsystem SFTP. Nó không mở shell và không chạy lệnh nào trên server đó, đúng với tài khoản hosting dùng `ForceCommand internal-sftp`.
+
+Mở server này là vào Files. Tải lên, tải xuống, đổi tên, xóa file hoặc thư mục trống, Editor và trình xem ảnh đều đi qua SFTP. Thư mục còn nội dung không bị xóa, vì làm vậy phải đi qua các tên có thể bị đổi thành link. Terminal, dịch vụ, Docker và các app khác không được mở (Launchpad hiện chúng mờ), và các thao tác trong Files cần lệnh cũng vậy: tìm cả cây thư mục, nén, và mọi việc dùng sudo. Server lưu từ trước, và server nhập từ PuTTY, Tabby hoặc `~/.ssh/config`, vẫn là SSH đầy đủ.
+
+## Container và Docker sandbox
+
+Một server cũng có thể là **Container**. Trong hộp thoại server chọn **Kết nối → Container**, rồi môi trường (**Container** cho `docker exec`, **Docker sandbox** cho `docker sandbox exec`, **Sandbox sbx** cho `sbx exec`) và tên hoặc ID của container; bấm vào ô là hiện các container đang chạy. Để trống người dùng thì dùng người dùng của chính container, hoặc gõ tên hay `uid[:gid]` như `docker exec --user`. Container chạy trên máy này, hoặc nơi docker context hay `DOCKER_HOST` của bạn trỏ tới.
+
+Không cần máy chủ SSH, cổng hay khóa: Davish chạy mọi lệnh, terminal và thao tác file bằng lệnh exec của môi trường đó, qua `/bin/sh` của container, bằng shell đăng nhập của người dùng trong `/etc/passwd` và bắt đầu ở thư mục nhà, như một lần đăng nhập SSH. Mọi app đều dùng được, như với server SSH. File đi qua `sftp-server` của container nếu có, không thì qua `cat`, `stat`, `mv`…, nên image tối giản cũng dùng được; Davish không cài gì vào trong. Ports & tunnels và Browser tới các cổng của container bằng `socat`, `nc` hoặc bash, cái nào có. Lệnh còn chạy khi cửa sổ của nó đóng sẽ được dừng trong container, điều `docker exec` không tự làm. Container dừng thì kết nối tự nối lại khi nó chạy lại. Nhật ký lệnh xuất lệnh của container thành dòng `docker exec -it … sh -c`.
+
 ## Terminal
 
 xterm.js nhiều tab, copy/paste, vẽ bằng GPU, và prompt powerline tùy chọn được nạp vào bash lúc đăng nhập, không ghi gì lên server.
@@ -66,6 +84,10 @@ CodeMirror 6, tô màu cho nginx, YAML, JSON, shell, env và file cấu hình. L
 
 Cài đặt → Editor chọn cỡ chữ, xuống dòng khi dòng dài, số dòng, dấu cho khoảng trắng và tab (để thấy tab lẫn trong file YAML) và phím Tab chèn gì (2 dấu cách, 4 dấu cách hoặc Tab), cùng lựa chọn sao lưu.
 
+## Xem ảnh
+
+Bấm đúp vào một ảnh (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO hoặc SVG) hoặc một video MP4 trong Files là file mở trong cửa sổ Xem ảnh thay vì Editor; ← và → chuyển qua các ảnh và video khác trong cùng thư mục, phím Space để phát / tạm dừng. Không có gì được tải xuống đĩa: Davish đọc file qua SFTP trong lúc đang xem, mỗi lần tối đa 8 MB, bằng một liên kết chỉ tới đúng file đó và hết hiệu lực khi app khóa, server ngắt kết nối hoặc file được đóng. Khi Davish khóa, file đang phát dừng ngay và sau khi mở khóa quay lại đúng giây đó, ở trạng thái tạm dừng. Video có phát được hay không tùy bộ giải mã của hệ thống, và video hệ thống không giải mã được thì báo rõ thay vì để cửa sổ trống. Trên Linux video chưa phát được: WebKitGTK không phát trực tiếp video từ app, nên cửa sổ Xem ảnh báo rõ điều đó. Các định dạng video khác và âm thanh chưa được hỗ trợ.
+
 ## Logs
 
 Theo dõi journal của dịch vụ, một file hoặc một container. Lọc, tạm dừng, tô dòng lỗi, bấm đường dẫn file để mở trong Editor đúng dòng. Log không đọc được thì được theo dõi lại bằng root qua `sudo`.
@@ -88,7 +110,9 @@ Trên server Windows (OpenSSH, Windows PowerShell 5.1, không cài thêm gì) Mo
 
 ## Tất cả server
 
-Mọi server trong một cửa sổ, mở từ menu server, Launchpad hoặc Spotlight: đã kết nối chưa, CPU, RAM, ổ `/`, load, thời gian chạy và mạng, kèm số cảnh báo (service lỗi, container khởi động lại liên tục, ổ đầy…) và cảnh báo mới nhất. Kết nối hoặc chuyển sang server ngay trên thẻ của nó. Số liệu chỉ được thu khi cửa sổ đang mở, qua cùng phiên mà Monitor dùng.
+Mọi server trong một cửa sổ, mở từ menu server, Launchpad hoặc Spotlight: đã kết nối chưa, CPU, RAM, ổ `/`, load, thời gian chạy và mạng, kèm số cảnh báo (service lỗi, container khởi động lại liên tục, ổ đầy…) và cảnh báo mới nhất. Kết nối hoặc chuyển sang server ngay trên thẻ của nó. Số liệu chỉ được thu khi cửa sổ đang mở, qua cùng phiên mà Monitor dùng. **Kết nối tất cả** nối các server đang hiện mà chưa kết nối, bốn cái một lúc, có nút Dừng, và không tự chạy khi mở app. Host key mới, lệnh proxy cần xác nhận hay mật khẩu chưa lưu không bật hộp thoại dồn dập; các server đó được liệt kê khi chạy xong, mỗi cái có nút riêng.
+
+**Thông tin đăng nhập đã lưu.** Trong form server, tích **Lưu thông tin đăng nhập này cho server khác** thì user, cách đăng nhập, đường dẫn khóa và mật khẩu hoặc passphrase được giữ cho server sau: chọn nó ở **Thông tin đăng nhập đã lưu** là các ô được điền sẵn, bí mật được chép sang server đó khi bạn lưu. Bí mật nằm trong keychain hệ thống, được khóa app bọc. Mỗi server giữ bản riêng: sửa hay xóa thông tin đăng nhập đã lưu (Cài đặt → Bảo mật) không đổi server nào.
 
 Nút **Bản đồ** trên thẻ server đã kết nối cho thấy request nào tới chương trình nào: mỗi site nginx là một chuỗi `tên miền → nginx :443 → :3000 → container (stack)`, site tĩnh kèm thư mục, và các cổng mở ra ngoài mà không site nào proxy tới. Cổng database mở ra Internet, upstream không ai nghe và chứng chỉ hết hạn trong 14 ngày được đưa lên đầu, mỗi cái có nút mở đúng app để sửa; mỗi mắt xích bấm được để mở app của nó (Nginx, Trình duyệt, Docker tại container đó). Bên dưới là những gì đang chạy (stack compose và chương trình đang nghe) và các ổ đĩa. Bản đồ chỉ đọc những gì Nginx, Cổng, Docker và Ổ đĩa vốn đã đọc. Cửa sổ có ô lọc theo tên, host, nhãn hoặc nhóm, và từ 4 server trở lên còn xếp server có cảnh báo lên trước được. Dạng **Danh sách** hiện mỗi server một dòng gọn (số liệu, cảnh báo, bản đồ, kết nối hoặc ngắt kết nối, sửa), và cửa sổ tự thêm, nhập, sửa, ngắt kết nối server. `⌘O` (Ctrl+O) mở nó từ bất cứ đâu.
 
@@ -124,6 +148,8 @@ Bố cục như Docker Desktop. Container dạng thẻ hoặc bảng, chuyển b
 
 **Compose**: menu ⋮ của mỗi project có up, pull, restart, down và mở file compose trong Editor; **Stack compose mới…** ghi `compose.yaml` từ mẫu (một container, web + database, app + Redis) vào một thư mục, không bao giờ ghi đè file đã có. Tạo network, volume, và sao chép container bất kỳ thành lệnh `docker run` dựng lại nó.
 
+**Podman**: server dùng Podman chạy ngay trong app này. Davish xem một lần server có `docker`, `podman` hay cả hai (lệnh `command -v` chỉ đọc, không bao giờ qua sudo), dùng Podman khi chỉ có nó, và hiện công tắc **Docker | Podman** khi có cả hai. Mọi thứ đều chạy với Podman: container, log và chi tiết, start, stop, restart, xóa, image, volume, thẻ Disks, tạo container và network, copy thành `podman run`, và stack compose, mỗi hộp xác nhận hiện đúng dòng `podman …` sẽ chạy. Compose vào thư mục dự án trước (`cd … && podman compose -p …`), cách mà cả podman-compose lẫn docker-compose đều nhận. `docker` thật ra là Podman (`podman-docker`) cũng đọc đúng.
+
 <table><tr>
   <td><img src="assets/screenshots/docker.jpg" alt="Docker với một project compose và một container khởi động lại liên tục"></td>
   <td><img src="assets/screenshots/docker-images.jpg" alt="Một image và các layer của nó"></td>
@@ -143,7 +169,7 @@ Site, server block và upstream; bật/tắt site, `nginx -t` trước mỗi l�
 
 **Site mới…** dựng reverse proxy (tới một cổng hoặc container, có tùy chọn WebSocket), thư mục tĩnh hoặc PHP-FPM (tự tìm socket php-fpm đã cài). Bạn thấy và sửa được cấu hình sinh ra cùng lệnh chính xác trước khi chạy; site chỉ được bật khi `nginx -t` qua, lỗi thì tắt lại và hiện lỗi của nginx.
 
-Khi server không có nginx riêng nhưng có một container Docker đang chạy nginx (image `nginx`, `nginx-proxy-manager` hay `nginx-unprivileged`), app báo điều đó và mở container ấy trong Docker, thay vì mời cài thêm một nginx thứ hai tranh cổng 80 và 443 với nó. Vẫn có **Vẫn cài nginx lên server**, cho container không dùng hai cổng đó.
+Khi server không có nginx riêng nhưng có một container Docker hoặc Podman đang chạy nginx (image `nginx`, `nginx-proxy-manager` hay `nginx-unprivileged`), app quản lý nginx đó thay vì mời cài thêm một nginx thứ hai tranh cổng 80 và 443 với nó: site, server block và chứng chỉ, đọc bằng `docker cp`, còn `nginx -t` và reload chạy ngay trong container. File được bind mount hoặc volume đặt trên server mở trong Editor; file chỉ nằm trong container, và host do nginx-proxy-manager ghi, hiện chỉ đọc. Có nhiều container nginx thì chọn ở thanh bên. Vẫn có **Vẫn cài nginx lên server**, cho container không dùng hai cổng đó.
 
 **Bật HTTPS…** kiểm tra (từ máy bạn) từng tên miền đã trỏ về server chưa, cảnh báo tên nào chưa, rồi mở Terminal với `sudo certbot --nginx -d …` gõ sẵn (tùy chọn chuyển HTTP sang HTTPS).
 
@@ -179,6 +205,14 @@ Database MariaDB/MySQL, PostgreSQL và MongoDB kèm dung lượng, cùng các fi
 
 <img src="assets/screenshots/sqlite-rows.jpg" alt="Xem dữ liệu một bảng SQLite, 100 dòng mỗi trang" width="100%">
 
+## Ollama
+
+Các model Ollama trên server, mở từ Launchpad hoặc Spotlight. **Tìm** dò (chỉ đọc) container của image `ollama`, ở cổng host publish cổng của Ollama (container chạy với `-p 11435:11434` được tìm thấy ở 11435), và tiến trình `ollama` chạy ngay trên server, với cổng lấy từ `OLLAMA_HOST` của nó. Instance khác thì thêm theo cổng, và theo địa chỉ khi nó chạy trên một máy khác trong mạng của server: Davish hỏi phiên bản của nó trước rồi mới nhớ cho server đó. Khi Docker cần sudo, Tìm báo điều đó và dò container sau khi bạn nhập mật khẩu sudo.
+
+Mỗi instance liệt kê model kèm dung lượng, số tham số, lượng tử hoá, lần sửa gần nhất và model nào đang nằm trong bộ nhớ. **Tải model…** nhận tên trên ollama.com/library và hiện tiến độ; việc tải chạy trên server và vẫn tiếp tục khi bạn đóng cửa sổ. **Cập nhật** tải lại một model và **Xoá** gỡ một model, đều sau khi hiện request chính xác. **Playground** chat với một model, câu trả lời hiện dần, phần suy nghĩ của model suy luận được thu gọn, kèm số token mỗi giây; không có gì được lưu.
+
+Davish gọi API của Ollama qua kết nối SSH của bạn, bằng một kênh tới cổng như server thấy: không cài gì lên server và không có gì lắng nghe trên máy của bạn. SSH của server phải cho chuyển tiếp cổng (`AllowTcpForwarding`, mặc định bật). Tải và xoá được ghi vào nhật ký lệnh dưới dạng lệnh `curl` làm điều tương tự từ server.
+
 ## Triển khai app
 
 Mở từ Launchpad hoặc Spotlight: trình hướng dẫn từ repo git, image Docker hoặc thư mục có sẵn trên server, chạy bằng dịch vụ systemd (unit file sinh từ form), docker compose, container hoặc file tĩnh, sau một site nginx trên tên miền của bạn kèm chứng chỉ Let's Encrypt. Mọi file và lệnh hiện ra trước khi chạy; sau đó chạy từng bước trong Terminal, dừng ở bước đầu tiên bị lỗi. Trang cuối liệt kê những gì đã tạo và một lệnh gỡ toàn bộ để làm lại.
@@ -193,6 +227,8 @@ Tài khoản ở đầu sidebar cho biết server làm việc với git dưới 
   <td><img src="assets/screenshots/git.jpg" alt="Biểu đồ commit của mọi nhánh"></td>
   <td><img src="assets/screenshots/git-changes.jpg" alt="File thay đổi và diff"></td>
 </tr></table>
+
+**Tự deploy khi push từ GitHub Actions.** Trong hộp Deploy, **Khi push…** thiết lập để GitHub Actions chạy đúng các bước đó mỗi lần push lên một nhánh: Davish tạo khóa trong bộ nhớ, hiện đúng lệnh thêm khóa vào `authorized_keys` của user deploy (giới hạn bằng `restrict`, gắn tên repository), hiện năm secret để dán vào repository một lần (private key không bao giờ ghi ra đĩa và mất khi đóng hộp thoại), và ghi `.github/workflows/deploy.yml` vào repository (hỏi trước khi thay file đã có). Workflow chỉ dùng `ssh`, kiểm host key mà Davish đã ghim, không chạy action của bên thứ ba. Bước có `sudo` được cảnh báo, vì trên Actions không ai gõ mật khẩu được. **Ngừng deploy từ Actions** liệt kê đúng các dòng `authorized_keys` Davish đã thêm cho repository và chỉ gỡ những dòng đó.
 
 ## Cổng và tunnel
 
@@ -235,21 +271,36 @@ Ai đăng nhập qua SSH và ai đang dò. Phía trên là số liệu 7 ngày (
 
 ## ~/.ssh/config, Ansible và ProxyJump
 
-Nhập server từ `~/.ssh/config` một lần, kèm key và `ProxyJump`; Davish chỉ đọc file. Server sau bastion kết nối qua nó, mỗi bậc kiểm tra host key riêng, cả chuỗi tự kết nối lại. `ProxyCommand` cũng chạy được: host đi qua một lệnh (ví dụ `websocat` bắt cầu WebSocket) được nhập kèm lệnh của nó, và Davish chạy lệnh đó đúng như ssh, với các token `%h`, `%p` và `%r` như nhau. Lệnh đến từ nhập được hiện trước, đúng dòng sẽ chạy, và Davish hỏi một lần (hỏi lại nếu đổi); lệnh bạn gõ trong hộp thoại thì chạy ngay.
+Nhập server từ `~/.ssh/config` một lần, kèm key và `ProxyJump`; Davish chỉ đọc file. Server sau bastion kết nối qua nó, mỗi bậc kiểm tra host key riêng, cả chuỗi tự kết nối lại. `ProxyCommand` cũng chạy được: host đi qua một lệnh (ví dụ `websocat` bắt cầu WebSocket) được nhập kèm lệnh của nó, và Davish chạy lệnh đó đúng như ssh, với các token `%h`, `%p` và `%r` như nhau. Lệnh cũng được lấy từ khối `Match host`, như Coder và Devpod viết; chỉ tiêu chí `host` được xét, nên `exec` trên cùng dòng không bao giờ chạy. Lệnh đến từ nhập được hiện trước, đúng dòng sẽ chạy, và Davish hỏi một lần (hỏi lại nếu đổi); lệnh bạn gõ trong hộp thoại thì chạy ngay.
 
 Đã dùng Ansible? Tab **Ansible inventory** đọc inventory dạng INI (tự tìm `/etc/ansible/hosts`, `$ANSIBLE_INVENTORY` hoặc file khai báo trong `~/.ansible.cfg`, hoặc bạn tự chọn file): `ansible_host`, `ansible_user`, `ansible_port`, file key và `ProxyJump` trong `ansible_ssh_common_args`, có tính biến của group và dải như `web[01:03]`. Chọn từng host hoặc cả group một lần; group không được lưu. Mật khẩu trong inventory không bao giờ được đọc; host dùng template, Vault hay kết nối không phải SSH được liệt kê là bỏ qua, kèm lý do. Inventory YAML chưa đọc được.
 
 ![Nhập server từ Ansible inventory](assets/screenshots/import-ansible.jpg)
 
-## Container và Docker sandbox
+Đang dùng PuTTY? Khi máy này có session PuTTY (registry trên Windows, `~/.putty/sessions` trên Linux và macOS), hộp nhập có thêm tab **PuTTY** liệt kê chúng: host, user, cổng và file key, kể cả `.ppk`. Davish chỉ đọc, không bao giờ sửa cài đặt của PuTTY hay chép key. Session Telnet, serial được bỏ qua kèm lý do; thứ gì không mang theo được (proxy, chuyển tiếp cổng, file key không còn) thì ghi ngay dưới server đó. Mật khẩu proxy PuTTY có thể lưu không bao giờ được đọc.
 
-Một server cũng có thể là container. Trong hộp thoại server chọn **Container Docker**, rồi môi trường (**Container** cho `docker exec`, **Docker sandbox** cho `docker sandbox exec`, **Sandbox sbx** cho `sbx exec`) và tên hoặc ID của container; bấm vào ô là hiện các container đang chạy. Để trống người dùng thì dùng người dùng của chính container, hoặc gõ tên hay `uid[:gid]` như `docker exec --user`. Container chạy trên máy này, hoặc nơi docker context hay `DOCKER_HOST` của bạn trỏ tới.
+Dùng Tabby hay Voltius? Hộp nhập còn có tab **Tabby**, đọc `config.yaml` của Tabby (tự tìm thấy, hoặc bạn chọn file cho bản Tabby portable), và tab **Voltius**, đọc file xuất từ Voltius, dạng thường hoặc đã mã hóa: Davish hỏi passphrase, giải mã trong bộ nhớ và không lưu lại. Thư mục thành nhóm, host nhảy (jump host) đi kèm. Davish chỉ đọc, không bao giờ sửa cài đặt của hai app hay chép key. Host đăng nhập bằng mật khẩu sẽ được hỏi khi kết nối, trừ khi bạn bật **Nhập cả mật khẩu** ở tab Voltius: khi đó mật khẩu trong file xuất đi thẳng vào keychain của từng server mà lần nhập thêm vào, và danh sách đánh dấu server nào nhận. Host có key nằm trong app thì thử SSH agent và các key trong `~/.ssh`. Mục Davish không dùng được được liệt kê kèm lý do trước khi lưu bất cứ thứ gì; thứ gì không mang theo được (proxy, chuyển tiếp cổng, port knocking, NetBird) thì ghi ngay dưới server đó. File cấu hình Tabby mã hóa bằng vault của Tabby, hoặc bản rất cũ, bị từ chối kèm thông báo.
 
-Không cần máy chủ SSH, cổng hay khóa: Davish chạy mọi lệnh, terminal và thao tác file bằng lệnh exec của môi trường đó, qua `/bin/sh` của container, bằng shell đăng nhập của người dùng trong `/etc/passwd` và bắt đầu ở thư mục nhà, như một lần đăng nhập SSH. File đi qua `sftp-server` của container nếu có, không thì qua `cat`, `stat`, `mv`…, nên image tối giản cũng dùng được; Davish không cài gì vào trong. Ports & tunnels và Browser tới các cổng của container bằng `socat`, `nc` hoặc bash, cái nào có. Lệnh còn chạy khi cửa sổ của nó đóng sẽ được dừng trong container, điều `docker exec` không tự làm. Container dừng thì kết nối tự nối lại khi nó chạy lại. Nhật ký lệnh xuất lệnh của container thành dòng `docker exec -it … sh -c`.
+Chuyển từ FinalShell sang? Tab **FinalShell** tự tìm thư mục dữ liệu ở chỗ quen thuộc (`~/Library/FinalShell` trên macOS, `~/.finalshell` trên Linux, `%LOCALAPPDATA%\finalshell` trên Windows), hoặc bạn chọn thư mục cài FinalShell. Thư mục trong FinalShell thành nhóm trong All servers. Davish không bao giờ đọc mật khẩu hay khóa mà FinalShell giữ: server dùng mật khẩu sẽ hỏi lại khi kết nối, còn server dùng khóa nằm trong FinalShell sẽ thử SSH agent và các khóa trong `~/.ssh`. Kết nối remote desktop bị bỏ qua, có ghi lý do.
+
+## Xuất và nhập cấu hình
+
+Đổi máy không nên là thêm lại từng server. **Tệp → Xuất cấu hình ra file mã hóa…** lưu danh sách server (tên, địa chỉ, người dùng, nhóm, thẻ, máy nhảy, đường dẫn key và lệnh proxy) cùng vài cài đặt giao diện, như giao diện sáng tối và kiểu Terminal, Editor, vào một file `.davish` khóa bằng passphrase bạn đặt (ít nhất 8 ký tự). Không cần tài khoản, không cần server trung gian: file do bạn tự chép đi, và không có passphrase thì không ai mở được. Davish không khôi phục được passphrase đã mất.
+
+Mật khẩu, passphrase của khóa và khóa riêng không bao giờ có trong file, cả những cài đặt bảo vệ app (khóa app, hỏi sudo, cập nhật), nên một file không thể tắt chúng đi. File được mã hóa bằng Argon2id và XChaCha20-Poly1305, phần đầu file cũng được xác thực: sai passphrase hoặc file bị sửa sau khi tạo đều bị từ chối, và file từ bản Davish mới hơn thì báo rõ thay vì đoán.
+
+![Nhập cấu hình: bản xem trước liệt kê cái gì sẽ đổi trước khi đổi](assets/screenshots/export-import.jpg)
+
+**Nhập cấu hình từ file mã hóa…** hỏi file và passphrase, rồi liệt kê chính xác cái gì sẽ thêm, cập nhật, xóa, giữ nguyên và bỏ qua. Chưa có gì đổi cho tới khi bạn xác nhận, và nếu danh sách server của bạn đổi giữa chừng, Davish từ chối và hiện danh sách mới thay vì làm điều bạn chưa thấy.
+
+- **Gộp** (mặc định) thêm cái còn thiếu và chỉ cập nhật server khi bản trong file chắc chắn mới hơn bản của bạn. Không xóa gì.
+- **Thay thế** làm danh sách server khớp với file. Server không có trong file bị xóa khỏi máy này cùng mật khẩu và passphrase đã lưu; nút màu đỏ và danh sách ghi tên từng server sẽ bị xóa.
+
+Những gì file mang tới được kiểm tra lại như thể bạn tự gõ: mục không phải server hợp lệ được liệt kê và bỏ qua, một mục hỏng không làm hỏng các mục khác. Lệnh proxy đến từ file không bao giờ được tin: nó nằm ở mục "Cần kiểm tra sau khi nhập", và Davish hỏi xác nhận ở lần kết nối đầu. Server dùng key cần có key ở cùng đường dẫn trên máy mới, server dùng mật khẩu thì nhập lại mật khẩu.
 
 ## Spotlight & Launchpad
 
-`⌘K` (hoặc kính lúp trên menu bar) để mở app, dịch vụ, container, thư mục, một `/đường/dẫn`, hoặc `> một lệnh` gõ sẵn vào Terminal. Launchpad (`⌘⇧A`) mở đầu bằng 5 app bạn mở gần nhất, rồi tới mọi app chia theo nhóm (tệp & terminal, giám sát, web & container, bảo mật & truy cập, phát triển, hệ thống), mỗi nhóm một tab, ô tìm kiếm tìm trên mọi nhóm; `+` ghim app vào Dock, `−` bỏ ra, và một nút đưa Dock về như lúc mới cài.
+`⌘K` (hoặc kính lúp trên menu bar) để mở app, dịch vụ, container, thư mục, một `/đường/dẫn`, hoặc `> một lệnh` gõ sẵn vào Terminal. Launchpad (`⌘⇧A`) mở đầu bằng 5 app bạn mở gần nhất, rồi tới mọi app chia theo nhóm (tệp & terminal, giám sát, web & container, bảo mật & truy cập, phát triển, hệ thống), mỗi nhóm một tab, ô tìm kiếm tìm trên mọi nhóm; `+` ghim app vào Dock ở mọi server hoặc chỉ ở server đang mở, `−` bỏ ra cũng theo cách đó (dấu `−` viền rỗng là app chỉ ghim ở server này), và một nút đưa Dock về như lúc mới cài, ở mọi server hoặc chỉ server này. Menu chuột phải của Dock có cùng các lựa chọn, và thứ tự Dock giống nhau ở mọi server.
 
 <table><tr>
   <td><img src="assets/screenshots/spotlight.jpg" alt="Spotlight"></td>
